@@ -41,6 +41,21 @@ module generic_soc
     output logic        uart_irq_o,
     // GPIO bank (8 pins)
     inout  wire [7:0]   gpio_io,
+    // QSPI config flash (user access after configuration)
+    output logic        qspi_cs_o,
+    output logic        qspi_sclk_o,
+    inout  wire  [3:0]  qspi_dq_io,
+    // Ethernet (RMII, LAN8720A PHY on the Nexys4 DDR)
+    input  logic        eth_ref_clk_i,   // clean 50 MHz reference (MMCM)
+    output logic        eth_refclk_o,    // forwarded to the PHY
+    output logic [1:0]  eth_txd_o,
+    output logic        eth_txen_o,
+    input  logic [1:0]  eth_rxd_i,
+    input  logic        eth_crsdv_i,
+    output logic        eth_rst_no,
+    output logic        eth_mdc_o,
+    inout  wire         eth_mdio_io,
+    input  logic        eth_int_n_i,
     // interrupts out (for PLIC when integrated)
     output logic [63:0] mtime_o,
     output logic        mtip_o,
@@ -104,8 +119,10 @@ module generic_soc
     // ------------------------------------------------------------------
     ariane_axi::req_t  cpu_req;
     ariane_axi::resp_t cpu_rsp;
-    logic              irq_levels = 1'b0; // PLIC irq lines, none yet
+    logic [1:0]        irq_levels;   // {S ext, M ext} from the PLIC
     logic              ipi, time_irq;
+    logic [7:0]        plic_sources;
+    logic              plic_irq_m, plic_irq_s;
 
     ariane #(
         .CVA6Cfg           ( CVA6Cfg ),
@@ -416,14 +433,14 @@ module generic_soc
     // Peripheral decode (AXI-Lite) + slaves
     // ------------------------------------------------------------------
     // slave index: 0 ROM, 1 CLINT, 2 UART, 3 GPIO, 4 slink1 regs,
-    //              5 slink2 regs, 6 DECERR
-    logic [6:0][31:0] p_awaddr;  logic [6:0] p_awvalid;  logic [6:0] p_awready;
-    logic [6:0][31:0] p_wdata;   logic [6:0] p_wvalid;   logic [6:0] p_wready;
-    logic [6:0][3:0]  p_wstrb;
-    logic [6:0]       p_bvalid;  logic [6:0] p_bready;   logic [6:0][1:0] p_bresp;
-    logic [6:0][31:0] p_araddr;  logic [6:0] p_arvalid;  logic [6:0] p_arready;
-    logic [6:0][31:0] p_rdata;   logic [6:0] p_rvalid;   logic [6:0] p_rready;
-    logic [6:0][1:0]  p_rresp;
+    //              5 slink2 regs, 6 QSPI, 7 Ethernet, 8 PLIC, 9 DECERR
+    logic [9:0][31:0] p_awaddr;  logic [9:0] p_awvalid;  logic [9:0] p_awready;
+    logic [9:0][31:0] p_wdata;   logic [9:0] p_wvalid;   logic [9:0] p_wready;
+    logic [9:0][3:0]  p_wstrb;
+    logic [9:0]       p_bvalid;  logic [9:0] p_bready;   logic [9:0][1:0] p_bresp;
+    logic [9:0][31:0] p_araddr;  logic [9:0] p_arvalid;  logic [9:0] p_arready;
+    logic [9:0][31:0] p_rdata;   logic [9:0] p_rvalid;   logic [9:0] p_rready;
+    logic [9:0][1:0]  p_rresp;
 
     axi_lite_decoder u_decoder (
         .clk_i    (clk_sys_i),
@@ -458,16 +475,16 @@ module generic_soc
     // ------------------------------------------------------------------
     // Slaves
     // ------------------------------------------------------------------
-    // ---- slave 6: DECERR fallback (always ready, error response) ----
+    // ---- slave 9: DECERR fallback (always ready, error response) ----
     always_comb begin
-        p_awready[6] = 1'b1;
-        p_wready[6]  = 1'b1;
-        p_bvalid[6]  = 1'b1;   // immediate B response
-        p_arready[6] = 1'b1;
-        p_rvalid[6]  = 1'b1;   // immediate R response
-        p_rdata[6]   = 32'h0;
-        p_bresp[6]   = 2'b10;  // DECERR
-        p_rresp[6]   = 2'b10;
+        p_awready[9] = 1'b1;
+        p_wready[9]  = 1'b1;
+        p_bvalid[9]  = 1'b1;   // immediate B response
+        p_arready[9] = 1'b1;
+        p_rvalid[9]  = 1'b1;   // immediate R response
+        p_rdata[9]   = 32'h0;
+        p_bresp[9]   = 2'b10;  // DECERR
+        p_rresp[9]   = 2'b10;
     end
 
     // ---- slave 0: boot ROM ----
@@ -554,6 +571,68 @@ module generic_soc
         .rdata_o  (p_rdata[3]),  .rresp_o   (p_rresp[3]),
         .rvalid_o (p_rvalid[3]), .rready_i  (p_rready[3])
     );
+
+    // ---- slave 6: QSPI config flash controller ----
+    logic qspi_irq;
+    qspi_axi u_qspi (
+        .clk_i    (clk_sys_i),
+        .rst_ni   (rst_sys_ni),
+        .awaddr_i (p_awaddr[6]), .awvalid_i (p_awvalid[6]), .awready_o (p_awready[6]),
+        .wdata_i  (p_wdata[6]),  .wvalid_i  (p_wvalid[6]),  .wready_o  (p_wready[6]),
+        .bresp_o  (p_bresp[6]),  .bvalid_o  (p_bvalid[6]),  .bready_i  (p_bready[6]),
+        .araddr_i (p_araddr[6]),
+        .arvalid_i(p_arvalid[6]),.arready_o (p_arready[6]),
+        .rdata_o  (p_rdata[6]),  .rresp_o   (p_rresp[6]),
+        .rvalid_o (p_rvalid[6]), .rready_i  (p_rready[6]),
+        .qspi_cs_o   (qspi_cs_o),
+        .qspi_sclk_o (qspi_sclk_o),
+        .qspi_dq_io  (qspi_dq_io),
+        .irq_o       (qspi_irq)
+    );
+
+    // ---- slave 7: Ethernet (RMII MAC + ethoc-style registers) ----
+    logic eth_irq;
+    eth_rmii u_eth (
+        .clk_i        (clk_sys_i),
+        .rst_ni       (rst_sys_ni),
+        .ref_clk_i    (eth_ref_clk_i),
+        .awaddr_i     (p_awaddr[7]), .awvalid_i (p_awvalid[7]), .awready_o (p_awready[7]),
+        .wdata_i      (p_wdata[7]),  .wvalid_i  (p_wvalid[7]),  .wready_o  (p_wready[7]),
+        .bresp_o      (p_bresp[7]),  .bvalid_o  (p_bvalid[7]),  .bready_i  (p_bready[7]),
+        .araddr_i     (p_araddr[7]),
+        .arvalid_i    (p_arvalid[7]),.arready_o (p_arready[7]),
+        .rdata_o      (p_rdata[7]),  .rresp_o   (p_rresp[7]),
+        .rvalid_o     (p_rvalid[7]), .rready_i  (p_rready[7]),
+        .eth_refclk_o (eth_refclk_o),
+        .eth_txd_o    (eth_txd_o),
+        .eth_txen_o   (eth_txen_o),
+        .eth_rxd_i    (eth_rxd_i),
+        .eth_crsdv_i  (eth_crsdv_i),
+        .eth_rst_no   (eth_rst_no),
+        .eth_mdc_o    (eth_mdc_o),
+        .eth_mdio_io  (eth_mdio_io),
+        .eth_int_n_i  (eth_int_n_i),
+        .irq_o        (eth_irq)
+    );
+
+    // ---- slave 8: PLIC ----
+    // sources: 1=UART, 2=ETH, 3=QSPI done (4..7 reserved)
+    assign plic_sources = {4'b0000, qspi_irq, eth_irq, 1'b0, uart_irq_o};
+    plic_min u_plic (
+        .clk_i    (clk_sys_i),
+        .rst_ni   (rst_sys_ni),
+        .awaddr_i (p_awaddr[8]), .awvalid_i (p_awvalid[8]), .awready_o (p_awready[8]),
+        .wdata_i  (p_wdata[8]),  .wvalid_i  (p_wvalid[8]),  .wready_o  (p_wready[8]),
+        .bresp_o  (p_bresp[8]),  .bvalid_o  (p_bvalid[8]),  .bready_i  (p_bready[8]),
+        .araddr_i (p_araddr[8]),
+        .arvalid_i(p_arvalid[8]),.arready_o (p_arready[8]),
+        .rdata_o  (p_rdata[8]),  .rresp_o   (p_rresp[8]),
+        .rvalid_o (p_rvalid[8]), .rready_i  (p_rready[8]),
+        .irq_sources_i (plic_sources),
+        .irq_m_o       (plic_irq_m),
+        .irq_s_o       (plic_irq_s)
+    );
+    assign irq_levels = {plic_irq_s, plic_irq_m};
 
     // ---- slaves 4/5: serial link APB registers ----
 `ifndef GENERIC_SOC_SIM

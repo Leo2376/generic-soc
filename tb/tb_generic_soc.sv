@@ -9,6 +9,7 @@ module tb_generic_soc;
     localparam time TckSys   = 30ns;     // 33.33 MHz system domain (matches FPGA)
     localparam time TckLink2 = 21.6ns;   // remote die clock (independent phase)
     localparam int  UartCyc  = 289;      // 33.33 MHz / 115200
+    localparam time TckRef   = 20ns;     // 50 MHz RMII reference
     localparam time Timeout  = 4ms;
 
     logic clk_sys = 1'b0;
@@ -22,6 +23,19 @@ module tb_generic_soc;
     logic uart_rx = 1'b1;
 
     wire [7:0] gpio;
+
+    // QSPI flash pins (idle; z on data = flash released)
+    logic qspi_cs, qspi_sclk;
+    wire [3:0] qspi_dq;
+
+    // Ethernet RMII pins (loopback mode used for future tests; PHY idle:
+    // crsdv low so the RX engine never starts)
+    logic eth_refclk, eth_txen, eth_mdc, eth_rstn;
+    logic [1:0] eth_txd;
+    wire  [1:0] eth_rxd;
+    logic eth_crsdv = 1'b0;
+    logic eth_intn = 1'b1;
+    wire  eth_mdio;
 
     soc_axi_req_t  ddr_req;
     soc_axi_resp_t ddr_rsp;
@@ -40,12 +54,28 @@ module tb_generic_soc;
         .uart_tx_o    (uart_tx),
         .uart_irq_o   (uart_irq),
         .gpio_io      (gpio),
+        .qspi_cs_o    (qspi_cs),
+        .qspi_sclk_o  (qspi_sclk),
+        .qspi_dq_io   (qspi_dq),
+        .eth_ref_clk_i (eth_refclk),
+        .eth_refclk_o  (),
+        .eth_txd_o     (eth_txd),
+        .eth_txen_o    (eth_txen),
+        .eth_rxd_i     (eth_rxd),
+        .eth_crsdv_i   (eth_crsdv),
+        .eth_rst_no    (eth_rstn),
+        .eth_mdc_o     (eth_mdc),
+        .eth_mdio_io   (eth_mdio),
+        .eth_int_n_i   (eth_intn),
         .mtime_o      (mtime),
         .mtip_o       (mtip),
         .msip_o       (msip),
         .dbg_alive_led  (dbg_alive),
         .dbg_banner_led (dbg_banner)
     );
+
+    // 50 MHz RMII reference in sim
+    always #(TckRef/2) eth_refclk = ~eth_refclk;
 
     // DDR model (in sim the SoC wires slink2's AXI out to this internally? No:
     // the model is inside the SoC under GENERIC_SOC_SIM; these ports idle)

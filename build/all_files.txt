@@ -482,8 +482,13 @@
 /home/leo/prj/github/generic-soc/rtl/axi_lite_to_apb.sv
 /home/leo/prj/github/generic-soc/rtl/axi_ram_model.sv
 /home/leo/prj/github/generic-soc/rtl/clint_axi.sv
+/home/leo/prj/github/generic-soc/rtl/ethoc_axi.sv
+/home/leo/prj/github/generic-soc/rtl/eth_rmii.sv
 /home/leo/prj/github/generic-soc/rtl/generic_soc.sv
 /home/leo/prj/github/generic-soc/rtl/gpio_axi.sv
+/home/leo/prj/github/generic-soc/rtl/plic_min.sv
+/home/leo/prj/github/generic-soc/rtl/qspi_axi.sv
 /home/leo/prj/github/generic-soc/rtl/rom_axi.sv
 /home/leo/prj/github/generic-soc/rtl/scratch_ram_axi.sv
 /home/leo/prj/github/generic-soc/rtl/uart_axi.sv
+/home/leo/prj/github/generic-soc/rtl/sim/sim_prims.sv

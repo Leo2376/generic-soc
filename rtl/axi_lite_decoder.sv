@@ -18,18 +18,18 @@ module axi_lite_decoder (
     output logic [31:0] rdata_o, output logic [1:0] rresp_o,
     output logic        rvalid_o, input logic rready_i,
     // 6 downstream AXI-Lite slaves (index 5 = internal DECERR)
-    output logic [6:0]  sel_o,                       // one-hot slave select (info)
-    output logic [6:0][31:0] awaddr_o,  output logic [6:0] awvalid_o,  input logic [6:0] awready_i,
-    output logic [6:0][31:0] wdata_o,   output logic [6:0] wvalid_o,   input logic [6:0] wready_i,
-    output logic [6:0][3:0]  wstrb_o,
-    input  logic [6:0]       bvalid_i,  output logic [6:0] bready_o,   input logic [6:0][1:0] bresp_i,
-    output logic [6:0][31:0] araddr_o,  output logic [6:0] arvalid_o,  input logic [6:0] arready_i,
-    input  logic [6:0][31:0] rdata_i,   input  logic [6:0] rvalid_i,   output logic [6:0] rready_o,
-    input  logic [6:0][1:0]  rresp_i
+    output logic [9:0]  sel_o,                       // one-hot slave select (info)
+    output logic [9:0][31:0] awaddr_o,  output logic [9:0] awvalid_o,  input logic [9:0] awready_i,
+    output logic [9:0][31:0] wdata_o,   output logic [9:0] wvalid_o,   input logic [9:0] wready_i,
+    output logic [9:0][3:0]  wstrb_o,
+    input  logic [9:0]       bvalid_i,  output logic [9:0] bready_o,   input logic [9:0][1:0] bresp_i,
+    output logic [9:0][31:0] araddr_o,  output logic [9:0] arvalid_o,  input logic [9:0] arready_i,
+    input  logic [9:0][31:0] rdata_i,   input  logic [9:0] rvalid_i,   output logic [9:0] rready_o,
+    input  logic [9:0][1:0]  rresp_i
 );
 
-    localparam int unsigned NUM_SLAVES = 7;
-    localparam int unsigned ERR_SLAVE  = 6;
+    localparam int unsigned NUM_SLAVES = 10;
+    localparam int unsigned ERR_SLAVE  = 9;
 
     // generic-soc map (see generic_soc_pkg):
     //   0x0010_0000 boot ROM   0x0200_0000 CLINT
@@ -42,8 +42,11 @@ module axi_lite_decoder (
             12'h000: return 0; // boot ROM at 0x0001_0000 (whole 0x000x_xxxx bucket)
             12'h001: return 0; // boot ROM continuation (0x0010_0000 bucket)
             12'h020: return 1; // CLINT
+            12'h0C0: return 8; // PLIC (0x0C00_0000)
             12'h100: return 2; // UART
+            12'h101: return 6; // QSPI flash (0x1001_0000)
             12'h102: return 3; // GPIO
+            12'h104: return 7; // Ethernet (0x1004_0000)
             default: return ERR_SLAVE;
         endcase
     endfunction
