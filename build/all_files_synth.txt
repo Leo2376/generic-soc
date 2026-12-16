@@ -465,6 +465,8 @@
 /home/leo/prj/github/generic-soc/deps/cva6/pd/synth/hpdcache_sram_1rw_00000006_0000001c_00000040_00000001.sv
 /home/leo/prj/github/generic-soc/deps/cva6/pd/synth/hpdcache_sram_wbyteenable_1rw_00000007_00000020_00000080_00000002.sv
 /home/leo/prj/github/generic-soc/deps/cva6/common/local/util/tc_sram_fpga_wrapper.sv
+/home/leo/prj/github/generic-soc/deps/cva6/common/local/util/hpdcache_sram_1rw.sv
+/home/leo/prj/github/generic-soc/deps/cva6/common/local/util/hpdcache_sram_wbyteenable_1rw.sv
 /home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/fpga-support/rtl/SyncSpRam.sv
 /home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/fpga-support/rtl/SyncSpRamBeNx64.sv
 /home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/fpga-support/rtl/SyncSpRamBeNx32.sv

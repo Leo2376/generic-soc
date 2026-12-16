@@ -1,6 +1,7 @@
 # Project-based flow for the generic SoC on Nexys4 DDR (xc7a100tcsg324-1):
 # MIG IP (DDR2) + AXI width converter (32->128) + synth + P&R + bitstream.
 # Run:  vivado -mode batch -source build.tcl -notrace
+set_param general.maxThreads 2
 set script_dir [file normalize [file dirname [info script]]]
 set repo       [file normalize "$script_dir/.."]
 
@@ -80,12 +81,12 @@ add_files -fileset constrs_1 $xdc_mig
 set_property top $top [current_fileset]
 
 # ---- synth + P&R + bitstream -----------------------------------------
-launch_runs synth_1 -jobs 8
+launch_runs synth_1 -jobs 1
 wait_on_run synth_1
 if {[get_property PROGRESS [get_runs synth_1]] ne "100%"} {
     puts "SYNTH FAILED"; exit 1
 }
-launch_runs impl_1 -to_step write_bitstream -jobs 8
+launch_runs impl_1 -to_step write_bitstream -jobs 1
 wait_on_run impl_1
 set prog [get_property PROGRESS [get_runs impl_1]]
 puts "IMPL PROGRESS: $prog"
@@ -97,3 +98,4 @@ set bitfile [lindex [glob -nocomplain \
 if {$bitfile eq ""} { puts "bitstream not found"; exit 1 }
 file copy -force $bitfile "$outdir/${proj}.bit"
 puts "BUILD DONE: $outdir/${proj}.bit"
+exit 0

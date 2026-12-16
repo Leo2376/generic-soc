@@ -495,7 +495,7 @@ module generic_soc
     logic [63:0] mtime;
     logic        mtip, msip;
     clint_axi #(
-        .CLK_HZ (50_000_000)
+        .CLK_HZ (33_333_333)
     ) u_clint (
         .clk_i    (clk_sys_i),
         .rst_ni   (rst_sys_ni),
@@ -520,7 +520,7 @@ module generic_soc
 
     // ---- slave 2: UART ----
     uart_axi #(
-        .CLK_HZ (50_000_000),
+        .CLK_HZ (33_333_333),
         .BAUD   (115_200)
     ) u_uart (
         .clk_i    (clk_sys_i),

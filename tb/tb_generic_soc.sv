@@ -6,10 +6,10 @@ module tb_generic_soc;
 
     import generic_soc_pkg::*;
 
-    localparam time TckSys   = 20ns;    // 50 MHz system domain
-    localparam time TckLink2 = 21.6ns;  // remote die clock (independent phase)
-    localparam int  BaudCyc  = 434;     // 50 MHz / 115200
-    localparam time Timeout  = 3ms;
+    localparam time TckSys   = 30ns;     // 33.33 MHz system domain (matches FPGA)
+    localparam time TckLink2 = 21.6ns;   // remote die clock (independent phase)
+    localparam int  UartCyc  = 289;      // 33.33 MHz / 115200
+    localparam time Timeout  = 4ms;
 
     logic clk_sys = 1'b0;
     logic clk_link2 = 1'b0;
@@ -56,13 +56,13 @@ module tb_generic_soc;
         logic [7:0] b;
         forever begin
             @(negedge uart_tx);
-            #(TckSys * BaudCyc / 2);
+            #(TckSys * UartCyc / 2);
             if (uart_tx != 1'b0) continue; // glitch
             for (int i = 0; i < 8; i++) begin
-                #(TckSys * BaudCyc);
+                #(TckSys * UartCyc);
                 b[i] = uart_tx;
             end
-            #(TckSys * BaudCyc); // stop bit
+            #(TckSys * UartCyc); // stop bit
             $write("%c", b);
             if (b == "\n") $fflush();
         end

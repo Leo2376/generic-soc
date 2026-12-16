@@ -30,8 +30,11 @@ package cva6_config_pkg;
       AxiIdWidth: unsigned'(CVA6ConfigAxiIdWidth),
       AxiUserWidth: unsigned'(CVA6ConfigDataUserWidth),
       NrLoadBufEntries: unsigned'(8),
-      RVF: bit'(1),
-      RVD: bit'(1),
+      // FPU disabled: fpnew does not close 50 MHz timing on the -1 grade
+      // Artix-7 fabric (route-congestion dominated, ~83% LUT util with it).
+      // Linux/Buildroot runs soft-float (rv64imac, lp64 ABI).
+      RVF: bit'(0),
+      RVD: bit'(0),
       XF16: bit'(0),
       XF16ALT: bit'(0),
       XF8: bit'(0),
@@ -45,16 +48,16 @@ package cva6_config_pkg;
       RVZCMP: bit'(0),
       RVZCMT: bit'(0),
       XFVec: bit'(0),
-      CvxifEn: bit'(1),
+      CvxifEn: bit'(0),  // no coprocessor; saves ~2k LUTs on the 100T
       CoproType: config_pkg::COPRO_NONE,
       RVZiCond: bit'(1),
       RVZiCbom: bit'(1),
       RVZicntr: bit'(1),
       RVZifencei: bit'(1),
-      RVZihpm: bit'(1),
+      RVZihpm: bit'(0),  // hardware perf monitors unused for boot/Linux
       BigEndianEn: bit'(0),
       NrScoreboardEntries: unsigned'(8),
-      PerfCounterEn: bit'(1),
+      PerfCounterEn: bit'(0),  // pipeline event counters unused; cycle/instret still tick
       MmuPresent: bit'(1),
       RVS: bit'(1),
       RVU: bit'(1),
@@ -85,7 +88,7 @@ package cva6_config_pkg;
       SdtrigSupportTextra: bit'(0),
       TvalEn: bit'(1),
       DirectVecOnly: bit'(0),
-      NrPMPEntries: unsigned'(8),
+      NrPMPEntries: unsigned'(0),  // bare-metal loader runs in M-mode; no PMP needed
       PMPCfgRstVal: {64{64'h0}},
       PMPAddrRstVal: {64{64'h0}},
       PMPEntryReadOnly: 64'd0,
@@ -107,7 +110,7 @@ package cva6_config_pkg;
       BufferableRegionAddrBase: 1024'({64'b0}),
       BufferableRegionLength: 1024'({64'b0}),
       MaxOutstandingStores: unsigned'(7),
-      DebugEn: bit'(1),
+      DebugEn: bit'(0),  // no JTAG debug unit; frees area on the 100T
       AxiBurstWriteEn: bit'(0),
       IcacheByteSize: unsigned'(16384),
       IcacheSetAssoc: unsigned'(4),

@@ -103,6 +103,9 @@ add "$CVA6/pd/synth/hpdcache_sram_1rw_00000006_0000001c_00000040_00000001.sv"
 add "$CVA6/pd/synth/hpdcache_sram_wbyteenable_1rw_00000007_00000020_00000080_00000002.sv"
 add "$CVA6/common/local/util/tc_sram_fpga_wrapper.sv"
 add "$CVA6/common/local/util/sram.sv"
+# hpdcache FPGA SRAM adapters (define hpdcache_sram_1rw /
+# hpdcache_sram_wbyteenable_1rw on top of fpga-support primitives)
+for f in "$CVA6"/common/local/util/hpdcache_sram_*.sv; do add "$f"; done
 # fpga-support primitives (SyncSpRam*, AsyncDpRam used by cva6_fifo_v3)
 for f in "$CVA6"/vendor/pulp-platform/fpga-support/rtl/{SyncSpRam,SyncSpRamBeNx64,SyncSpRamBeNx32,AsyncDpRam,SyncDpRam,SyncThreePortRam,AsyncThreePortRam}.sv; do add "$f"; done
 

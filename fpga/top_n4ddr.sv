@@ -49,15 +49,17 @@ module top_n4ddr
     logic        calib_done;
 
     // ------------------------------------------------------------------
-    // 50 MHz system clock from the 100 MHz board oscillator
+    // 33.33 MHz system clock from the 100 MHz board oscillator
+    // (50 MHz missed timing on the -1 grade Artix-7: worst CVA6
+    //  lsu_bypass path ~24.6 ns; 40 MHz still had ~0.7 ns violations)
     // ------------------------------------------------------------------
     MMCME2_BASE #(
         .BANDWIDTH          ("OPTIMIZED"),
         .CLKIN1_PERIOD      (10.000),
-        .CLKFBOUT_MULT_F    (10.000),  // 100 -> 1000 MHz VCO
+        .CLKFBOUT_MULT_F    (6.000),   // 100 -> 600 MHz VCO
         .DIVCLK_DIVIDE      (1),
-        .CLKOUT0_DIVIDE_F   (20.000),  // -> 50 MHz
-        .CLKOUT1_DIVIDE     (5),       // -> 200 MHz (MIG clk_ref)
+        .CLKOUT0_DIVIDE_F   (18.000),  // -> 33.33 MHz
+        .CLKOUT1_DIVIDE     (3),       // -> 200 MHz (MIG clk_ref)
         .CLKFBOUT_PHASE     (0.0)
     ) pll_sys (
         .CLKFBOUT   (clkfb),
