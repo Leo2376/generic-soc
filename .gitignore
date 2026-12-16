@@ -8,3 +8,8 @@ fpga/build/
 *.str
 .Xil/
 *.wdb
+obj_dir/
+build/vsim*
+trace_*.dasm
+fw/bootrom.elf
+fw/bootrom.bin

@@ -31,14 +31,19 @@ module axi_lite_decoder (
     localparam int unsigned NUM_SLAVES = 7;
     localparam int unsigned ERR_SLAVE  = 6;
 
+    // generic-soc map (see generic_soc_pkg):
+    //   0x0010_0000 boot ROM   0x0200_0000 CLINT
+    //   0x1000_0000 UART       0x1002_0000 GPIO
+    //   0x6003_xxxx slink1     0x6004_xxxx slink2
     function automatic int unsigned slave_sel(logic [31:0] addr);
-        unique case (addr[23:16])
-            8'h00: return 0; // ROM
-            8'h01: return 1; // UART
-            8'h02: return 2; // CLINT
-            8'h03: return 3; // slink1 regs
-            8'h04: return 4; // slink2 regs
-            8'h05: return 5; // scratch BRAM
+        if (addr[31:16] == 16'h6003) return 4; // slink1 regs
+        if (addr[31:16] == 16'h6004) return 5; // slink2 regs
+        unique case (addr[31:20])
+            12'h000: return 0; // boot ROM at 0x0001_0000 (whole 0x000x_xxxx bucket)
+            12'h001: return 0; // boot ROM continuation (0x0010_0000 bucket)
+            12'h020: return 1; // CLINT
+            12'h100: return 2; // UART
+            12'h102: return 3; // GPIO
             default: return ERR_SLAVE;
         endcase
     endfunction

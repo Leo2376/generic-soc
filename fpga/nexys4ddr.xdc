@@ -1,4 +1,4 @@
-# Nexys4 DDR (Rev C, xc7a100t-csg324-1) pin constraints for serial_test SoC.
+# Nexys4 DDR (Rev C, xc7a100t-csg324-1) pin constraints for the generic SoC.
 # DDR2 pins come from the MIG's own generated constraints (mig_n4ddr.prj),
 # applied unscoped at top level (see build.tcl).
 # Pin sources: Digilent Nexys-4-DDR-Master.xdc + Digilent Nexys4DDR repo
@@ -16,14 +16,37 @@ set_property CLOCK_DEDICATED_ROUTE BACKBONE [get_nets clk100_IBUF]
 set_property -dict {PACKAGE_PIN C4   IOSTANDARD LVCMOS33} [get_ports uart_rx_i]
 set_property -dict {PACKAGE_PIN D4   IOSTANDARD LVCMOS33} [get_ports uart_tx_o]
 
-# LEDs
+# LEDs 0..15 (H17 K15 J13 N14 R18 V17 U17 U16 / V16 T15 U14 T16 V15 V14 V12 V11)
 set_property -dict {PACKAGE_PIN H17  IOSTANDARD LVCMOS33} [get_ports {led[0]}]
 set_property -dict {PACKAGE_PIN K15  IOSTANDARD LVCMOS33} [get_ports {led[1]}]
 set_property -dict {PACKAGE_PIN J13  IOSTANDARD LVCMOS33} [get_ports {led[2]}]
 set_property -dict {PACKAGE_PIN N14  IOSTANDARD LVCMOS33} [get_ports {led[3]}]
+set_property -dict {PACKAGE_PIN R18  IOSTANDARD LVCMOS33} [get_ports {led[4]}]
+set_property -dict {PACKAGE_PIN V17  IOSTANDARD LVCMOS33} [get_ports {led[5]}]
+set_property -dict {PACKAGE_PIN U17  IOSTANDARD LVCMOS33} [get_ports {led[6]}]
+set_property -dict {PACKAGE_PIN U16  IOSTANDARD LVCMOS33} [get_ports {led[7]}]
+set_property -dict {PACKAGE_PIN V16  IOSTANDARD LVCMOS33} [get_ports {led[8]}]
+set_property -dict {PACKAGE_PIN T15  IOSTANDARD LVCMOS33} [get_ports {led[9]}]
+set_property -dict {PACKAGE_PIN U14  IOSTANDARD LVCMOS33} [get_ports {led[10]}]
+set_property -dict {PACKAGE_PIN T16  IOSTANDARD LVCMOS33} [get_ports {led[11]}]
+set_property -dict {PACKAGE_PIN V15  IOSTANDARD LVCMOS33} [get_ports {led[12]}]
+set_property -dict {PACKAGE_PIN V14  IOSTANDARD LVCMOS33} [get_ports {led[13]}]
+set_property -dict {PACKAGE_PIN V12  IOSTANDARD LVCMOS33} [get_ports {led[14]}]
+set_property -dict {PACKAGE_PIN V11  IOSTANDARD LVCMOS33} [get_ports {led[15]}]
 
 # CPU RESET button (active low)
 set_property -dict {PACKAGE_PIN C12  IOSTANDARD LVCMOS33} [get_ports cpu_resetn]
+
+# GPIO bank on Pmod JA (8 pins), from the Digilent master XDC
+set_property -dict {PACKAGE_PIN C17  IOSTANDARD LVCMOS33} [get_ports {gpio_io[0]}]
+set_property -dict {PACKAGE_PIN D18  IOSTANDARD LVCMOS33} [get_ports {gpio_io[1]}]
+set_property -dict {PACKAGE_PIN E18  IOSTANDARD LVCMOS33} [get_ports {gpio_io[2]}]
+set_property -dict {PACKAGE_PIN G17  IOSTANDARD LVCMOS33} [get_ports {gpio_io[3]}]
+set_property -dict {PACKAGE_PIN D17  IOSTANDARD LVCMOS33} [get_ports {gpio_io[4]}]
+set_property -dict {PACKAGE_PIN E17  IOSTANDARD LVCMOS33} [get_ports {gpio_io[5]}]
+set_property -dict {PACKAGE_PIN F18  IOSTANDARD LVCMOS33} [get_ports {gpio_io[6]}]
+set_property -dict {PACKAGE_PIN G18  IOSTANDARD LVCMOS33} [get_ports {gpio_io[7]}]
+set_property PULLUP true [get_ports {gpio_io[*]}]
 
 # The two serial_link instances are back-to-back inside the fabric: each
 # instance's forwarded ddr_rcv_clk_o feeds the peer's ddr_rcv_clk_i as a
@@ -33,41 +56,42 @@ set_property -dict {PACKAGE_PIN C12  IOSTANDARD LVCMOS33} [get_ports cpu_resetn]
 set_property CLOCK_DEDICATED_ROUTE FALSE [get_nets -quiet -filter {NAME =~ *rcv_clk*}]
 
 # ---------------------------------------------------------------------------
-# Back-to-back serial_link forwarded clocks.
+# Back-to-back serial_link forwarded clocks (4 channels x 2 sides).
 # ddr_rcv_clk_o and clk_slow are toggle FFs clocked by each link's own clk_i,
 # dividing it by tx_phy_clk_div (RDL reset value 0x8, firmware leaves it
 # at reset): forwarded period = 8 x link-clock period. The peer samples the
-# 36 IF wires with the forwarded clock; every crossing between the link
+# 72 IF wires with the forwarded clock; every crossing between the link
 # clock domains is intentionally asynchronous (gray CDC FIFOs, validated in
 # simulation), so declare one async group per link instance.
 # ---------------------------------------------------------------------------
-create_generated_clock -name fwd_h0 -divide_by 8 \
-  -source [get_pins {u_soc/u_slink_host/gen_phy_channels[0].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/C}] \
-  [get_pins {u_soc/u_slink_host/gen_phy_channels[0].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/Q}]
-create_generated_clock -name fwd_h1 -divide_by 8 \
-  -source [get_pins {u_soc/u_slink_host/gen_phy_channels[1].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/C}] \
-  [get_pins {u_soc/u_slink_host/gen_phy_channels[1].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/Q}]
-create_generated_clock -name fslow_h0 -divide_by 8 \
-  -source [get_pins {u_soc/u_slink_host/gen_phy_channels[0].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/C}] \
-  [get_pins {u_soc/u_slink_host/gen_phy_channels[0].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/Q}]
-create_generated_clock -name fslow_h1 -divide_by 8 \
-  -source [get_pins {u_soc/u_slink_host/gen_phy_channels[1].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/C}] \
-  [get_pins {u_soc/u_slink_host/gen_phy_channels[1].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/Q}]
-create_generated_clock -name fwd_r0 -divide_by 8 \
-  -source [get_pins {u_soc/u_slink_remote/gen_phy_channels[0].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/C}] \
-  [get_pins {u_soc/u_slink_remote/gen_phy_channels[0].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/Q}]
-create_generated_clock -name fwd_r1 -divide_by 8 \
-  -source [get_pins {u_soc/u_slink_remote/gen_phy_channels[1].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/C}] \
-  [get_pins {u_soc/u_slink_remote/gen_phy_channels[1].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/Q}]
-create_generated_clock -name fslow_r0 -divide_by 8 \
-  -source [get_pins {u_soc/u_slink_remote/gen_phy_channels[0].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/C}] \
-  [get_pins {u_soc/u_slink_remote/gen_phy_channels[0].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/Q}]
-create_generated_clock -name fslow_r1 -divide_by 8 \
-  -source [get_pins {u_soc/u_slink_remote/gen_phy_channels[1].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/C}] \
-  [get_pins {u_soc/u_slink_remote/gen_phy_channels[1].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/Q}]
+foreach {name side ch} {
+    fwd_h0   host   0
+    fwd_h1   host   1
+    fwd_h2   host   2
+    fwd_h3   host   3
+    fslow_h0 host   0
+    fslow_h1 host   1
+    fslow_h2 host   2
+    fslow_h3 host   3
+    fwd_r0   remote 0
+    fwd_r1   remote 1
+    fwd_r2   remote 2
+    fwd_r3   remote 3
+    fslow_r0 remote 0
+    fslow_r1 remote 1
+    fslow_r2 remote 2
+    fslow_r3 remote 3
+} {
+    set pin [expr {[string match "fwd_*" $name] ? "ddr_rcv_clk_o_reg" : "clk_slow_reg"}]
+    set inst [expr {$side eq "host" ? "u_slink_host" : "u_slink_remote"}]
+    set path "u_soc/$inst/gen_phy_channels\[$ch\].i_slink_phys_layer/i_serial_link_physical_tx/$pin"
+    create_generated_clock -name $name -divide_by 8 \
+        -source [get_pins "$path/C"] \
+        [get_pins "$path/Q"]
+}
 
 set_clock_groups -asynchronous -name slink_cdc \
   -group [get_clocks {sys_clk clk_sys clk_ref200}] \
   -group [get_clocks clk_pll_i] \
-  -group [get_clocks {fwd_h0 fwd_h1 fslow_h0 fslow_h1}] \
-  -group [get_clocks {fwd_r0 fwd_r1 fslow_r0 fslow_r1}]
+  -group [get_clocks {fwd_h0 fwd_h1 fwd_h2 fwd_h3 fslow_h0 fslow_h1 fslow_h2 fslow_h3}] \
+  -group [get_clocks {fwd_r0 fwd_r1 fwd_r2 fwd_r3 fslow_r0 fslow_r1 fslow_r2 fslow_r3}]

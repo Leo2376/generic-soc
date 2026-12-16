@@ -130,6 +130,15 @@ module axi_ram_model
     logic [31:0] w_addr;
     assign w_addr = wr_addr_q + ({{24{1'b0}}, wr_beat_q} << 2);
 
+    // advance the beat counter on every W handshake
+    always_ff @(posedge clk_i) begin
+        if (!rst_ni) begin
+            wr_beat_q <= '0;
+        end else if (req_i.w_valid && rsp_o.w_ready) begin
+            wr_beat_q <= wr_beat_q + 1'b1;
+        end
+    end
+
     always_ff @(posedge clk_i) begin
         if (rst_ni && req_i.w_valid && rsp_o.w_ready) begin
             for (int b = 0; b < 4; b++) begin

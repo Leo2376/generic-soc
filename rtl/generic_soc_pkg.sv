@@ -46,12 +46,23 @@ package generic_soc_pkg;
 
     `AXI_TYPEDEF_ALL(soc_axi64, soc_addr_t, soc_id_t, soc_data64_t, soc_strb64_t, soc_user_t)
 
+    // DDR egress: axi_demux prepends the master-port index (1 bit) to the id
+    localparam int unsigned AxiIdWidthDdr = AxiIdWidthSoC + 1;
+    typedef logic [AxiIdWidthDdr-1:0] soc_ddr_id_t;
+    `AXI_TYPEDEF_ALL(soc_axi_ddr, soc_addr_t, soc_ddr_id_t, soc_data_t, soc_strb_t, soc_user_t)
+
+    // AXI-Lite (peripheral bus, after axi_to_axi_lite)
+    `AXI_LITE_TYPEDEF_ALL(soc_axi_lite, soc_addr_t, soc_data_t, soc_strb_t)
+
     // APB (serial link register file)
     typedef logic [31:0] apb_addr32_t;
     typedef logic [31:0] apb_data32_t;
     typedef logic [3:0]  apb_strb32_t;
 
     `APB_TYPEDEF_ALL(soc_apb, apb_addr32_t, apb_data32_t, apb_strb32_t)
+
+    typedef soc_apb_req_t  apb_req_t;
+    typedef soc_apb_resp_t apb_resp_t;
 
     // ------------------------------------------------------------------
     // Address map (base, size in bytes)
@@ -74,6 +85,10 @@ package generic_soc_pkg;
     localparam soc_addr_t Slink2RegBase = 32'h6004_0000;
     localparam soc_addr_t DdrBase       = 32'h8000_0000;
     localparam int unsigned DdrSize     = 128 * 1024 * 1024;
+
+    function automatic logic in_ddr(soc_addr_t a);
+        return (a >= DdrBase) && (a <= (DdrBase + DdrSize - 1));
+    endfunction
 
     // boot address of the core = boot ROM
     localparam soc_addr_t BootAddr      = BootRomBase;

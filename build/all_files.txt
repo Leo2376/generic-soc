@@ -479,7 +479,6 @@
 /home/leo/prj/github/generic-soc/rtl/axi_lite_decoder.sv
 /home/leo/prj/github/generic-soc/rtl/axi_lite_to_apb.sv
 /home/leo/prj/github/generic-soc/rtl/axi_ram_model.sv
-/home/leo/prj/github/generic-soc/rtl/axi_router.sv
 /home/leo/prj/github/generic-soc/rtl/clint_axi.sv
 /home/leo/prj/github/generic-soc/rtl/generic_soc.sv
 /home/leo/prj/github/generic-soc/rtl/gpio_axi.sv

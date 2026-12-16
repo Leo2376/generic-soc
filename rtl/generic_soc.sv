@@ -47,7 +47,38 @@ module generic_soc
     output logic        msip_o,
     // diagnostics
     output logic        dbg_alive_led,
-    output logic        dbg_banner_led
+    output logic        dbg_banner_led,
+    // bring-up probes (system bus activity)
+    output logic        dbg_ar_hs,        // AXI AR handshake (system bus)
+    output logic        dbg_ddr_ar_hs,    // AXI AR handshake (DDR egress)
+    output logic        dbg_rom_rd,       // boot ROM read
+    output logic        dbg_uart_wr,      // UART THR write
+    output logic        dbg_uart_rd,      // UART reg read (LSR poll)
+    output logic        dbg_ddr_aw_hs,    // slink2 out AW handshake (clk_link2)
+    output logic        dbg_ddr_w_last,   // slink2 out W last beat
+    output logic        dbg_ddr_r_hs,     // slink2 out R handshake
+    output logic [31:0] dbg_ddr_rdata,    // slink2 out R data
+    output logic [31:0] dbg_ddr_raddr,    // slink2 out last AR addr
+    output logic        dbg_ddr1_r_hs,    // host slink1 response R handshake (clk_sys)
+    output logic [31:0] dbg_ddr1_rdata,   // host slink1 response R data
+    output logic        dbg_ddr1_rlast,   // host slink1 response R last
+    output logic        dbg_p0_aw_hs,     // demux port0 AW handshake (pre-slink)
+    output logic        dbg_p0_w_last,    // demux port0 W last
+    output logic [31:0] dbg_p0_aw_addr,   // demux port0 AW addr
+    output logic [31:0] dbg_p0_w_data,    // demux port0 W data
+    output logic [3:0]  dbg_p0_w_strb,    // demux port0 W strb
+    output logic        dbg_p0_w_any,     // demux port0 W beat handshake
+    output logic [7:0]  dbg_p0_w_len,     // demux port0 AW len
+    output logic [2:0]  dbg_p0_aw_size,   // demux port0 AW size
+    output logic        dbg_lite_ar_hs,   // AXI-Lite AR handshake (decoder in)
+    output logic        dbg_lite_r_hs,    // AXI-Lite R response
+    output logic        dbg_r_hs,         // R response back to core
+    output logic        dbg_p1_ar,        // demux port1 AR handshake
+    output logic        dbg_p1_ar_v,      // demux port1 AR valid (stuck?)
+    output logic [31:0] dbg_ar_addr,      // last AR address (system bus)
+    output logic [6:0]  dbg_p_arvalid,    // decoder per-slave AR valid
+    output logic [2:0]  dbg_aw_sel,       // decoder write slave select
+    output logic [2:0]  dbg_aw_sel_q
 );
 
     // ------------------------------------------------------------------
@@ -188,43 +219,91 @@ module generic_soc
     );
 
     // ------------------------------------------------------------------
-    // System bus router
+    // System bus routing (pulp axi_demux: response routing with ID prepend)
     // ------------------------------------------------------------------
-    soc_axi_req_t  ddr_req, lite_req;
-    soc_axi_resp_t ddr_rsp, lite_rsp;
+    // Master port 0 = DDR window (full AXI4, 6-bit id)  -> serial link #1
+    // Master port 1 = peripherals (AXI-Lite)            -> lite decoder
+    soc_axi_req_t [1:0] demux_reqs;
+    soc_axi_resp_t [1:0] demux_resps;
 
-    axi_router u_router (
-        .clk_i     ( clk_sys_i  ),
-        .rst_ni    ( rst_sys_ni ),
-        .req_i     ( bus_req    ),
-        .rsp_o     ( bus_rsp    ),
-        .ddr_req_o ( ddr_req    ),
-        .ddr_rsp_i ( ddr_rsp    ),
-        .lite_req_o( lite_req   ),
-        .lite_rsp_i( lite_rsp   )
+    axi_demux #(
+        .AxiIdWidth   ( AxiIdWidthSoC ),
+        .AtopSupport  ( 1'b1 ),
+        .aw_chan_t    ( soc_axi_aw_chan_t ),
+        .w_chan_t     ( soc_axi_w_chan_t ),
+        .b_chan_t     ( soc_axi_b_chan_t ),
+        .ar_chan_t    ( soc_axi_ar_chan_t ),
+        .r_chan_t     ( soc_axi_r_chan_t ),
+        .axi_req_t    ( soc_axi_req_t ),
+        .axi_resp_t   ( soc_axi_resp_t ),
+        .NoMstPorts   ( 2 ),
+        .MaxTrans     ( 8 ),
+        .AxiLookBits  ( 4 ),
+        .UniqueIds    ( 1'b0 ),
+        .SpillAw      ( 1'b1 ),
+        .SpillW       ( 1'b0 ),
+        .SpillB       ( 1'b0 ),
+        .SpillAr      ( 1'b1 ),
+        .SpillR       ( 1'b0 )
+    ) i_axi_demux (
+        .clk_i          ( clk_sys_i ),
+        .rst_ni         ( rst_sys_ni ),
+        .test_i         ( 1'b0 ),
+        .slv_req_i      ( bus_req ),
+        // select 0 = port 0 (DDR), 1 = port 1 (peripherals)
+        .slv_aw_select_i( ~in_ddr(bus_req.aw.addr) ),
+        .slv_ar_select_i( ~in_ddr(bus_req.ar.addr) ),
+        .slv_resp_o     ( bus_rsp ),
+        .mst_reqs_o     ( demux_reqs ),
+        .mst_resps_i    ( demux_resps )
+    );
+
+    // ---- DDR port (port 0): full AXI4 ----
+    soc_axi_req_t  ddr_req;
+    soc_axi_resp_t ddr_rsp;
+    assign ddr_req = demux_reqs[0];
+    assign demux_resps[0] = ddr_rsp;
+
+    // ---- Peripheral port (port 1): AXI4 -> AXI-Lite ----
+    soc_axi_lite_req_t  lite_req;
+    soc_axi_lite_resp_t lite_rsp;
+    axi_to_axi_lite #(
+        .AxiAddrWidth    ( AxiAddrWidthSoC ),
+        .AxiDataWidth    ( AxiDataWidthSoC ),
+        .AxiIdWidth      ( AxiIdWidthSoC ),
+        .AxiUserWidth    ( AxiUserWidthSoC ),
+        .AxiMaxWriteTxns ( 4 ),
+        .AxiMaxReadTxns  ( 4 ),
+        .FallThrough     ( 1'b1 ),
+        .full_req_t      ( soc_axi_req_t ),
+        .full_resp_t     ( soc_axi_resp_t ),
+        .lite_req_t      ( soc_axi_lite_req_t ),
+        .lite_resp_t     ( soc_axi_lite_resp_t )
+    ) i_axi_to_lite (
+        .clk_i      ( clk_sys_i ),
+        .rst_ni     ( rst_sys_ni ),
+        .test_i     ( 1'b0 ),
+        .slv_req_i  ( demux_reqs[1] ),
+        .slv_resp_o ( demux_resps[1] ),
+        .mst_req_o  ( lite_req ),
+        .mst_resp_i ( lite_rsp )
     );
 
     // ------------------------------------------------------------------
     // serial link pair (host = #1 in clk_sys, remote = #2 in clk_link2)
     // ------------------------------------------------------------------
-`ifdef GENERIC_SOC_SIM
-    // Simulation: the DDR path terminates in a behavioral memory model fed
-    // by the router directly (no second die, no Xilinx IP).
-    axi_ram_model #(
-        .NUM_WORDS (1 << 22)  // 16 MB
-    ) u_ddr_model (
-        .clk_i  (clk_sys_i),
-        .rst_ni (rst_sys_ni),
-        .req_i  (ddr_req),
-        .rsp_o  (ddr_rsp)
-    );
-`else
     logic [NumChannels-1:0] slink1_rcv_clk, slink2_rcv_clk;
     logic [NumChannels-1:0][NumLanes-1:0] slink1_ddr_o, slink1_ddr_i;
     logic [NumChannels-1:0][NumLanes-1:0] slink2_ddr_o, slink2_ddr_i;
 
+    soc_axi_req_t  slink2_out_req;
+    soc_axi_resp_t slink2_out_rsp;
+
+    // the remote die has no local AXI masters: idle request into slink2;
+    // its response port is unused
     soc_axi_req_t  slink2_in_req;
     soc_axi_resp_t slink2_in_rsp;
+    assign slink2_in_req = '0;
 
     apb_req_t  slink1_apb_req, slink2_apb_req;
     apb_resp_t slink1_apb_rsp, slink2_apb_rsp;
@@ -298,8 +377,8 @@ module generic_soc
         .testmode_i   (1'b0),
         .axi_in_req_i (slink2_in_req),
         .axi_in_rsp_o (slink2_in_rsp),
-        .axi_out_req_o(ddr_req_o),
-        .axi_out_rsp_i(ddr_rsp_i),
+        .axi_out_req_o(slink2_out_req),
+        .axi_out_rsp_i(slink2_out_rsp),
         .apb_req_i    (slink2_apb_req),
         .apb_rsp_o    (slink2_apb_rsp),
         .ddr_rcv_clk_i(slink1_rcv_clk),
@@ -315,6 +394,22 @@ module generic_soc
     // the only thing crossing between the two instances: the 72 IF wires
     assign slink2_ddr_i = slink1_ddr_o;
     assign slink1_ddr_i = slink2_ddr_o;
+
+    // DDR back-end: behavioral model in simulation; on the FPGA the
+    // top-level wires slink2_out_* through the 32->128 Xilinx DWC to the
+    // DDR2 MIG (both in the ui_clk / clk_link2_i domain).
+`ifdef GENERIC_SOC_SIM
+    axi_ram_model #(
+        .NUM_WORDS (1 << 22)  // 16 MB
+    ) u_ddr_model (
+        .clk_i  (clk_link2_i),
+        .rst_ni (rst_link2_ni),
+        .req_i  (slink2_out_req),
+        .rsp_o  (slink2_out_rsp)
+    );
+`else
+    assign ddr_req_o = slink2_out_req;
+    assign slink2_out_rsp = ddr_rsp_i;
 `endif
 
     // ------------------------------------------------------------------
@@ -542,5 +637,41 @@ module generic_soc
     end
     assign dbg_alive_led  = alive_q;
     assign dbg_banner_led = banner_q;
+
+    assign dbg_ar_hs     = bus_req.ar_valid  && bus_rsp.ar_ready;
+    assign dbg_ddr_ar_hs = ddr_req.ar_valid  && ddr_rsp.ar_ready;
+    assign dbg_rom_rd    = p_arvalid[0] && p_arready[0];
+    assign dbg_uart_wr   = p_awvalid[2] && p_awready[2];
+    assign dbg_uart_rd   = p_arvalid[2] && p_arready[2];
+
+    assign dbg_ddr_aw_hs  = slink2_out_req.aw_valid && slink2_out_rsp.aw_ready;
+    assign dbg_ddr_w_last = slink2_out_req.w_valid && slink2_out_rsp.w_ready && slink2_out_req.w.last;
+    assign dbg_ddr_r_hs   = slink2_out_rsp.r_valid && slink2_out_req.r_ready;
+    assign dbg_ddr_rdata  = slink2_out_rsp.r.data;
+    assign dbg_ddr_raddr  = slink2_out_req.ar.addr;
+
+    assign dbg_ddr1_r_hs   = ddr_req.r_ready && ddr_rsp.r_valid;
+    assign dbg_ddr1_rdata  = ddr_rsp.r.data;
+    assign dbg_ddr1_rlast  = ddr_rsp.r.last;
+
+    assign dbg_p0_aw_hs   = ddr_req.aw_valid && ddr_rsp.aw_ready;
+    assign dbg_p0_w_last  = ddr_req.w_valid && ddr_rsp.w_ready && ddr_req.w.last;
+    assign dbg_p0_aw_addr = ddr_req.aw.addr;
+    assign dbg_p0_w_data  = ddr_req.w.data;
+    assign dbg_p0_w_strb  = ddr_req.w.strb;
+    assign dbg_p0_w_any   = ddr_req.w_valid && ddr_rsp.w_ready;
+    assign dbg_p0_w_len   = ddr_req.aw.len;
+    assign dbg_p0_aw_size = ddr_req.aw.size;
+
+    assign dbg_lite_ar_hs = lite_req.ar_valid && lite_rsp.ar_ready;
+    assign dbg_lite_r_hs  = lite_rsp.r_valid  && lite_req.r_ready;
+    assign dbg_r_hs       = bus_rsp.r_valid   && bus_req.r_ready;
+
+    assign dbg_p1_ar   = demux_reqs[1].ar_valid && demux_resps[1].ar_ready;
+    assign dbg_p1_ar_v = demux_reqs[1].ar_valid;
+    assign dbg_ar_addr = bus_req.ar.addr;
+    assign dbg_p_arvalid = p_arvalid;
+    assign dbg_aw_sel = '0;
+    assign dbg_aw_sel_q = '0;
 
 endmodule

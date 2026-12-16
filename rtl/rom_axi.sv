@@ -1,9 +1,13 @@
 // AXI-Lite boot ROM, read-only, 16 KB, image loaded with $readmemh.
 // The hex file path can be overridden with ROM_HEX_FILE (Vivado build.tcl
 // sets an absolute path because $readmemh resolves relative to the run dir).
+`ifndef ROM_HEX_FILE
+`define ROM_HEX_FILE "rom.hex"
+`endif
+
 module rom_axi #(
     parameter int unsigned WORDS    = 16384,  // 32-bit words = 64 KB
-    parameter              MEM_FILE = "rom.hex"
+    parameter              MEM_FILE = `ROM_HEX_FILE
 ) (
     input  logic        clk_i,
     input  logic        rst_ni,
@@ -19,10 +23,6 @@ module rom_axi #(
     output logic [1:0]  bresp_o,   output logic bvalid_o, input logic bready_i
 );
 
-`ifndef ROM_HEX_FILE
-`define ROM_HEX_FILE "rom.hex"
-`endif
-
     logic [31:0] rom [WORDS];
 
     initial begin
@@ -32,16 +32,24 @@ module rom_axi #(
     // read
     logic ar_q, r_q;
     logic [31:0] rdata_q;
+    logic [31:0] araddr_q;
     always_ff @(posedge clk_i or negedge rst_ni) begin
         if (!rst_ni) begin
             ar_q    <= 1'b0;
             r_q     <= 1'b0;
             rdata_q <= '0;
+            araddr_q<= '0;
         end else begin
-            ar_q <= arvalid_i && ar_q == 1'b0 ? 1'b1 : (r_q && rready_i ? 1'b0 : ar_q);
+            // latch the address at the handshake: the upstream may move on
+            // to the next transaction immediately after arready
+            if (arvalid_i && arready_o && !ar_q) begin
+                ar_q     <= 1'b1;
+                araddr_q <= araddr_i;
+            end
             if (ar_q && !r_q) begin
-                rdata_q <= rom[araddr_i[31:2] % WORDS];
+                rdata_q <= rom[araddr_q[31:2] % WORDS];
                 r_q     <= 1'b1;
+                ar_q    <= 1'b0;
             end else if (r_q && rready_i) begin
                 r_q <= 1'b0;
             end
