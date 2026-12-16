@@ -1,0 +1,10 @@
+# reference repo, intentionally not a submodule / not part of the project
+deps/serial-test/
+
+# vivado / build artifacts
+fpga/build/
+*.jou
+*.log
+*.str
+.Xil/
+*.wdb

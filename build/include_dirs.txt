@@ -1,0 +1,13 @@
+/home/leo/prj/github/generic-soc/deps/serial_link/.bender/git/checkouts/axi-027f4d374c643ffc/include
+/home/leo/prj/github/generic-soc/deps/serial_link/.bender/git/checkouts/common_cells-9e3acfffbc037bc7/include
+/home/leo/prj/github/generic-soc/deps/serial_link/.bender/git/checkouts/apb-0fe75091e8985ab9/include
+/home/leo/prj/github/generic-soc/deps/serial_link/.bender/git/checkouts/axi_stream-f735fbbf909d68c9/include
+/home/leo/prj/github/generic-soc/deps/serial_link/src/include
+/home/leo/prj/github/generic-soc/deps/serial_link/src/regs
+/home/leo/prj/github/generic-soc/deps/cva6/core/include
+/home/leo/prj/github/generic-soc/deps/cva6/common/local/util
+/home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/obi/include
+/home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/common_cells/include
+/home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/common_cells/src
+/home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/axi/include
+/home/leo/prj/github/generic-soc/deps/cva6/core/cache_subsystem/hpdcache/rtl/include

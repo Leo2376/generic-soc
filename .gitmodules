@@ -1,0 +1,6 @@
+[submodule "deps/cva6"]
+	path = deps/cva6
+	url = https://github.com/openhwgroup/cva6.git
+[submodule "deps/serial_link"]
+	path = deps/serial_link
+	url = https://github.com/pulp-platform/serial_link.git
