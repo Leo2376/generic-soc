@@ -1,0 +1,25 @@
+diff --git a/core/include/ariane_pkg.sv b/core/include/ariane_pkg.sv
+index ede247342..d5c4a5714 100644
+--- a/core/include/ariane_pkg.sv
++++ b/core/include/ariane_pkg.sv
+@@ -38,14 +38,17 @@ package ariane_pkg;
+   localparam logic [2:0] DEPTH_COMMIT = 'd4;
+ 
+   // Transprecision float unit
+-  localparam int unsigned LAT_COMP_FP32 = 'd2;
++  // Latencies increased vs upstream defaults (2/3/1/2/1/2): the default
++  // -1 grade Artix-7 fabric missed 50 MHz by >11 ns on the fpnew cast/mult
++  // paths; extra pipeline regs spread the logic. Fully parameterized in fpnew.
++  localparam int unsigned LAT_COMP_FP32 = 'd3;
+   localparam int unsigned LAT_COMP_FP64 = 'd3;
+   localparam int unsigned LAT_COMP_FP16 = 'd1;
+   localparam int unsigned LAT_COMP_FP16ALT = 'd1;
+   localparam int unsigned LAT_COMP_FP8 = 'd1;
+-  localparam int unsigned LAT_DIVSQRT = 'd2;
++  localparam int unsigned LAT_DIVSQRT = 'd4;
+   localparam int unsigned LAT_NONCOMP = 'd1;
+-  localparam int unsigned LAT_CONV = 'd2;
++  localparam int unsigned LAT_CONV = 'd4;
+ 
+   localparam logic [31:0] OPENHWGROUP_MVENDORID = 32'h0602;
+   localparam logic [31:0] ARIANE_MARCHID = 32'd3;
