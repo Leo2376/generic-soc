@@ -64,9 +64,8 @@ ddr_fail:
 
 putc:                                # a1 = char
     li      t2, 0x10000000          # UART base
-1:  lw      t3, 0x08(t2)             # LSR
-    srl     t3, t3, 5
-    andi    t3, t3, 1
+1:  lbu     t3, 0x05(t2)             # LSR (16550 layout)
+    andi    t3, t3, 0x20             # THRE
     beqz    t3, 1b                   # wait THRE
     sb      a1, 0x00(t2)             # THR
     ret

@@ -10,7 +10,7 @@ module tb_generic_soc;
     localparam time TckLink2 = 21.6ns;   // remote die clock (independent phase)
     localparam int  UartCyc  = 289;      // 33.33 MHz / 115200
     localparam time TckRef   = 20ns;     // 50 MHz RMII reference
-    localparam time Timeout  = 4ms;
+    localparam time Timeout  = 8ms;
 
     logic clk_sys = 1'b0;
     logic clk_link2 = 1'b0;
@@ -230,12 +230,10 @@ module tb_generic_soc;
         end
     end
 
-    // success banner ends the sim
+    // success banner: report, keep simulating so the DDR smoke test runs
     initial begin
         wait (dbg_banner === 1'b1);
-        #3_000_000; // let the string drain
         $display("\n[TB] PASS: UART banner written at %0t", $time);
-        $finish;
     end
 
 endmodule

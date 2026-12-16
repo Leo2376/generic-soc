@@ -1,8 +1,19 @@
-// Simple UART 8N1 with AXI4-Lite slave interface.
-// Register map (byte addresses):
-//   0x00 write: THR (transmit)   read: RBR (receive, clears rx irq)
-//   0x08 read:  LSR (bit0 = rx data ready, bit5 = THR empty)
-// Everything else reads 0. IRQ asserted while rx data is pending.
+// 16550-compatible UART on AXI4-Lite (32-bit bus, byte registers).
+//
+// Register map (standard 8250 offsets, divisor latch behind LCR[7]):
+//   0x00 RBR (read) / THR (write) / DLL (write when LCR[7])
+//   0x01 IER (rw)  / DLM (write when LCR[7])
+//   0x02 IIR (read, no FIFO: 0x01 when no int) / FCR (write, ignored)
+//   0x03 LCR (rw)
+//   0x04 MCR (rw, stored, no effect)
+//   0x05 LSR (read): DR (bit0), THRE (bit5), TEMT (bit6)
+//   0x06 MSR (read, 0)
+//   0x07 SCR (rw)
+//
+// Baud: bit period = 16 x divisor clock ticks (8250 convention). Reset
+// divisor = CLK_HZ / 16 / BAUD so the ROM works without programming it.
+// Set DT clock-frequency = 16 x CLK_HZ for the in-tree 8250 driver.
+// IRQ (level) while rx data is pending and IER[0] is set.
 module uart_axi #(
     parameter int CLK_HZ = 50_000_000,
     parameter int BAUD   = 115_200
@@ -13,246 +24,233 @@ module uart_axi #(
     output logic        tx_o,
     output logic        irq_o,
     // AXI4-Lite slave (32-bit)
-    input  logic [31:0] awaddr_i, input logic awvalid_i, output logic awready_o,
-    input  logic [31:0] wdata_i,  input logic wvalid_i,  output logic wready_o,
+    input  logic [31:0] awaddr_i, input  logic awvalid_i, output logic awready_o,
+    input  logic [31:0] wdata_i,  input  logic wvalid_i,  output logic wready_o,
     input  logic [3:0]  wstrb_i,
-    output logic [1:0]  bresp_o,  output logic bvalid_o, input logic bready_i,
+    output logic [1:0]  bresp_o,  output logic bvalid_o,  input  logic bready_i,
     input  logic [31:0] araddr_i,
     input  logic        arvalid_i, output logic arready_o,
-    output logic [31:0] rdata_o, output logic [1:0] rresp_o,
-    output logic        rvalid_o, input logic rready_i
+    output logic [31:0] rdata_o,  output logic [1:0] rresp_o,
+    output logic        rvalid_o, input  logic rready_i
 );
+    localparam int DIV_RESET = CLK_HZ / 16 / BAUD;
 
-    localparam int BIT_CYCLES = CLK_HZ / BAUD;
-    // Wide enough for the RX initial half-bit offset (3*BIT_CYCLES/2 - 2),
-    // which does NOT fit in $clog2(BIT_CYCLES) bits: 9-bit truncation turned
-    // the 1.5-bit-time load into 0.3 bit, shifting every sample one bit early
-    // and making the stop-bit check fail (RX silently dead).
-    localparam int N = $clog2(3 * BIT_CYCLES / 2);
-
-    // =================================================================
-    // write channel: collect AW + W, produce single-cycle wr_pulse
-    // =================================================================
-    logic        aw_q, w_q;
-    logic [31:0] awaddr_q;
-    logic [31:0] wdata_q;
+    // ------------------------------------------------------------------
+    // write path
+    // ------------------------------------------------------------------
+    logic awpend_q, wpend_q, arpend_q;
+    logic [31:0] awaddr_q, araddr_q, wdata_q;
     logic [3:0]  wstrb_q;
-    logic        wr_pulse;
+    logic        wr_pulse, rd_pulse;
+    assign wr_pulse = awpend_q && wpend_q;
+    assign rd_pulse = arpend_q;
 
-    assign awready_o = ~aw_q;
-    assign wready_o  = ~w_q;
-
-    always_ff @(posedge clk_i) begin
+    always_ff @(posedge clk_i or negedge rst_ni) begin
         if (!rst_ni) begin
-            aw_q <= 1'b0; awaddr_q <= '0;
-            w_q  <= 1'b0; wdata_q <= '0; wstrb_q <= '0;
-            wr_pulse <= 1'b0;
+            awpend_q <= 1'b0; wpend_q <= 1'b0; arpend_q <= 1'b0;
         end else begin
-            wr_pulse <= 1'b0;
             if (awvalid_i && awready_o) begin
-                aw_q     <= 1'b1;
-                awaddr_q <= awaddr_i;
-            end
+                awpend_q <= 1'b1; awaddr_q <= awaddr_i;
+            end else if (wr_pulse) awpend_q <= 1'b0;
             if (wvalid_i && wready_o) begin
-                w_q     <= 1'b1;
-                wdata_q <= wdata_i;
-                wstrb_q <= wstrb_i;
-            end
-            if (aw_q && w_q) begin
-                aw_q     <= 1'b0;
-                w_q      <= 1'b0;
-                wr_pulse <= 1'b1;
-            end
-        end
-    end
-
-    assign bvalid_o = wr_pulse;
-    assign bresp_o  = 2'b00;
-
-    // =================================================================
-    // read channel: collect AR, produce single-cycle rd_pulse
-    // =================================================================
-    logic        ar_q;
-    logic [31:0] araddr_q;
-    logic        rd_pulse;
-
-    assign arready_o = ~ar_q;
-
-    always_ff @(posedge clk_i) begin
-        if (!rst_ni) begin
-            ar_q     <= 1'b0;
-            araddr_q <= '0;
-            rd_pulse <= 1'b0;
-        end else begin
-            rd_pulse <= 1'b0;
+                wpend_q <= 1'b1; wdata_q <= wdata_i; wstrb_q <= wstrb_i;
+            end else if (wr_pulse) wpend_q <= 1'b0;
             if (arvalid_i && arready_o) begin
-                ar_q     <= 1'b1;
-                araddr_q <= araddr_i;
-            end
-            if (ar_q) begin
-                ar_q     <= 1'b0;
-                rd_pulse <= 1'b1;
-            end
+                arpend_q <= 1'b1; araddr_q <= araddr_i;
+            end else if (rd_pulse) arpend_q <= 1'b0;
         end
     end
+    assign awready_o = ~awpend_q;
+    assign wready_o  = ~wpend_q;
+    assign arready_o = ~arpend_q;
+    assign bvalid_o  = wr_pulse;
+    assign bresp_o   = 2'b00;
 
-    assign rvalid_o = rd_pulse;
-    assign rresp_o = 2'b00;
+    // ------------------------------------------------------------------
+    // registers
+    // ------------------------------------------------------------------
+    logic [7:0]  ier_q, lcr_q, mcr_q, scr_q, dll_q, dlm_q;
+    logic [7:0]  rx_data_q;
+    logic        rx_valid_q;
 
-    // =================================================================
-    // RX: 16x oversample, FSM with bit-aligned counter
-    // =================================================================
-    logic [7:0] rx_data_q;
-    logic       rx_valid_q; // rx byte pending
+    wire dlab = lcr_q[7];
 
-    logic rx_ff_q, rx_ff_qq, rx_sync, rx_prev_q;
-    always_ff @(posedge clk_i) begin
+    // ------------------------------------------------------------------
+    // TX engine (fixed baud from divisor)
+    // ------------------------------------------------------------------
+    typedef enum logic [1:0] {TX_IDLE, TX_BITS, TX_STOP} tx_state_t;
+    tx_state_t tx_state;
+    logic [7:0] tx_shift;
+    logic [3:0] tx_bit_idx;
+    logic [11:0] tx_baud_cnt;
+    logic [11:0] divisor_q;
+    wire [11:0] BIT_CYCLES_W = 12'(16 * divisor_q);
+
+    logic tx_load;
+    assign tx_load = wr_pulse && (awaddr_q[2:0] == 3'b000) && !dlab && wstrb_q[0];
+
+    always_ff @(posedge clk_i or negedge rst_ni) begin
         if (!rst_ni) begin
-            rx_ff_q  <= 1'b1;
-            rx_ff_qq <= 1'b1;
-            rx_prev_q <= 1'b1;
+            tx_state     <= TX_IDLE;
+            tx_shift     <= '0;
+            tx_bit_idx   <= '0;
+            tx_baud_cnt  <= '0;
+            tx_o         <= 1'b1;
         end else begin
-            rx_ff_q   <= rx_i;
-            rx_ff_qq  <= rx_ff_q;
-            rx_prev_q <= rx_ff_qq;
-        end
-    end
-    assign rx_sync = rx_ff_qq;
-
-    typedef enum logic [1:0] {RX_IDLE, RX_DATA, RX_STOP} rx_state_t;
-    rx_state_t rx_state;
-    logic [N-1:0] rx_baud_cnt;
-    logic [2:0]   rx_bit_cnt;
-    logic [7:0]   rx_shift;
-
-    always_ff @(posedge clk_i) begin
-        if (!rst_ni) begin
-            rx_state    <= RX_IDLE;
-            rx_baud_cnt <= '0;
-            rx_bit_cnt  <= '0;
-            rx_shift    <= '0;
-            rx_data_q   <= '0;
-            rx_valid_q  <= 1'b0;
-        end else begin
-            // rx flag: set on valid stop bit, cleared by RBR read (single driver)
-            if (rd_pulse && (araddr_q[7:0] == 8'h00))
-                rx_valid_q <= 1'b0;
-            else if (rx_state == RX_STOP && &rx_baud_cnt && rx_sync)
-                rx_valid_q <= 1'b1;
-            unique case (rx_state)
-                RX_IDLE: begin
-                    if (rx_prev_q && !rx_sync) begin // falling edge: start bit
-                        rx_state    <= RX_DATA;
-                        // first data bit sample at 1.5 bit periods after the edge
-                        rx_baud_cnt <= N'(3*BIT_CYCLES/2 - 2);
-                        rx_bit_cnt  <= '0;
+            case (tx_state)
+                TX_IDLE: begin
+                    tx_o <= 1'b1;
+                    if (tx_load) begin
+                        tx_shift    <= wdata_q[7:0];
+                        tx_state    <= TX_BITS;
+                        tx_bit_idx  <= 4'd0;
+                        tx_baud_cnt <= '0;
+                        tx_o        <= 1'b0; // start bit
                     end
                 end
-                RX_DATA: begin
-                    if (&rx_baud_cnt) begin
-                        rx_baud_cnt <= N'(BIT_CYCLES - 1);
-                        rx_shift    <= {rx_sync, rx_shift[7:1]};
-                        if (rx_bit_cnt == 3'd7) begin
-                            rx_state <= RX_STOP;
+                TX_BITS: begin
+                    if (tx_baud_cnt == BIT_CYCLES_W - 1) begin
+                        tx_baud_cnt <= '0;
+                        if (tx_bit_idx == 4'd7) begin
+                            tx_state   <= TX_STOP;
                         end else begin
-                            rx_bit_cnt <= rx_bit_cnt + 1'b1;
+                            tx_bit_idx <= tx_bit_idx + 4'd1;
+                            tx_o       <= tx_shift[0];
+                            tx_shift   <= {1'b0, tx_shift[7:1]};
                         end
                     end else begin
-                        rx_baud_cnt <= rx_baud_cnt - 1'b1;
+                        tx_baud_cnt <= tx_baud_cnt + 1'b1;
                     end
                 end
-                RX_STOP: begin
-                    if (&rx_baud_cnt) begin
-                        if (rx_sync) rx_data_q <= rx_shift; // valid stop bit
-                        rx_state <= RX_IDLE;
+                TX_STOP: begin
+                    if (tx_baud_cnt == BIT_CYCLES_W - 1) begin
+                        tx_baud_cnt <= '0;
+                        tx_o        <= 1'b1;
+                        tx_state    <= TX_IDLE;
                     end else begin
-                        rx_baud_cnt <= rx_baud_cnt - 1'b1;
+                        tx_baud_cnt <= tx_baud_cnt + 1'b1;
+                        tx_o        <= 1'b1;
                     end
+                end
+                default: tx_state <= TX_IDLE;
+            endcase
+        end
+    end
+
+    // THRE: transmitter idle and nothing loaded; TEMT same (no FIFO)
+    wire thre = (tx_state == TX_IDLE);
+
+    // ------------------------------------------------------------------
+    // RX engine
+    // ------------------------------------------------------------------
+    typedef enum logic [2:0] {RX_IDLE, RX_START, RX_BITS, RX_STOP} rx_state_t;
+    rx_state_t rx_state;
+    logic [3:0] rx_bit_idx;
+    logic [11:0] rx_baud_cnt;
+    logic rx_sync_q1, rx_sync_q2;
+
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+        if (!rst_ni) begin
+            rx_sync_q1 <= 1'b1; rx_sync_q2 <= 1'b1;
+            rx_state   <= RX_IDLE;
+            rx_bit_idx <= '0;
+            rx_baud_cnt<= '0;
+            rx_data_q  <= '0;
+            rx_valid_q <= 1'b0;
+        end else begin
+            rx_sync_q1 <= rx_i;
+            rx_sync_q2 <= rx_sync_q1;
+            case (rx_state)
+                RX_IDLE: begin
+                    rx_baud_cnt <= '0;
+                    if (!rx_sync_q2) begin // falling edge -> start bit
+                        rx_state    <= RX_START;
+                        rx_baud_cnt <= (BIT_CYCLES_W / 2) - 1;
+                    end
+                end
+                RX_START: begin
+                    if (rx_baud_cnt == BIT_CYCLES_W - 1) begin
+                        rx_baud_cnt <= '0;
+                        if (rx_sync_q2) rx_state <= RX_IDLE; // glitch
+                        else            rx_state <= RX_BITS;
+                    end else rx_baud_cnt <= rx_baud_cnt + 1'b1;
+                end
+                RX_BITS: begin
+                    if (rx_baud_cnt == BIT_CYCLES_W - 1) begin
+                        rx_baud_cnt <= '0;
+                        rx_data_q   <= {rx_sync_q2, rx_data_q[7:1]};
+                        if (rx_bit_idx == 4'd7) rx_state <= RX_STOP;
+                        else rx_bit_idx <= rx_bit_idx + 4'd1;
+                    end else rx_baud_cnt <= rx_baud_cnt + 1'b1;
+                end
+                RX_STOP: begin
+                    if (rx_baud_cnt == BIT_CYCLES_W - 1) begin
+                        rx_baud_cnt <= '0;
+                        rx_state    <= RX_IDLE;
+                        if (rx_sync_q2) rx_valid_q <= 1'b1; // stop ok
+                    end else rx_baud_cnt <= rx_baud_cnt + 1'b1;
                 end
                 default: rx_state <= RX_IDLE;
             endcase
         end
     end
 
-    // =================================================================
-    // TX: FSM start / 8 data / stop
-    // =================================================================
-    logic [7:0]   tx_data_q;
-    logic [3:0]   tx_bit_cnt;
-    logic [N-1:0] tx_baud_cnt;
-    typedef enum logic [1:0] {TX_IDLE, TX_START, TX_DATA, TX_STOP} tx_state_t;
-    tx_state_t tx_state;
-
-    always_ff @(posedge clk_i) begin
+    // register writes
+    always_ff @(posedge clk_i or negedge rst_ni) begin
         if (!rst_ni) begin
-            tx_state    <= TX_IDLE;
-            tx_data_q   <= '0;
-            tx_bit_cnt  <= '0;
-            tx_baud_cnt <= '0;
-            tx_o        <= 1'b1;
-        end else begin
-            unique case (tx_state)
-                TX_IDLE: begin
-                    tx_o <= 1'b1;
-                    if (wr_pulse && (awaddr_q[7:0] == 8'h00) && wstrb_q[0]) begin
-                        tx_data_q   <= wdata_q[7:0];
-                        tx_state    <= TX_START;
-                        tx_baud_cnt <= N'(BIT_CYCLES - 1);
-                        tx_o        <= 1'b0; // start bit
-                    end
+            ier_q <= 8'h0; lcr_q <= 8'h0; mcr_q <= 8'h0; scr_q <= 8'h0;
+            dll_q <= 8'(DIV_RESET & 8'hFF);
+            dlm_q <= 8'((DIV_RESET >> 8) & 8'hFF);
+            divisor_q <= 12'(DIV_RESET);
+        end else if (wr_pulse) begin
+            case (awaddr_q[2:0])
+                3'b000: if (dlab && wstrb_q[0]) begin
+                    dll_q     <= wdata_q[7:0];
+                    divisor_q <= {wdata_q[3:0], divisor_q[7:0]};
                 end
-                TX_START: begin
-                    if (&tx_baud_cnt) begin
-                        tx_state    <= TX_DATA;
-                        tx_baud_cnt <= N'(BIT_CYCLES - 1);
-                        tx_bit_cnt  <= '0;
-                        tx_o        <= tx_data_q[0];
-                    end else begin
-                        tx_baud_cnt <= tx_baud_cnt - 1'b1;
-                    end
-                end
-                TX_DATA: begin
-                    if (&tx_baud_cnt) begin
-                        tx_baud_cnt <= N'(BIT_CYCLES - 1);
-                        if (tx_bit_cnt == 3'd7) begin
-                            tx_state <= TX_STOP;
-                            tx_o     <= 1'b1;
-                        end else begin
-                            tx_bit_cnt <= tx_bit_cnt + 1'b1;
-                            tx_o       <= tx_data_q[tx_bit_cnt + 1];
-                        end
-                    end else begin
-                        tx_baud_cnt <= tx_baud_cnt - 1'b1;
-                    end
-                end
-                TX_STOP: begin
-                    if (&tx_baud_cnt) begin
-                        tx_state <= TX_IDLE;
-                        tx_o     <= 1'b1;
-                    end else begin
-                        tx_baud_cnt <= tx_baud_cnt - 1'b1;
-                    end
-                end
-                default: begin
-                    tx_state <= TX_IDLE;
-                    tx_o     <= 1'b1;
-                end
+                3'b001: if (dlab && wstrb_q[0]) begin
+                    dlm_q     <= wdata_q[7:0];
+                    divisor_q <= {divisor_q[11:4], wdata_q[3:0]};
+                end else if (wstrb_q[0]) ier_q <= wdata_q[7:0];
+                3'b011: if (wstrb_q[0]) lcr_q <= wdata_q[7:0];
+                3'b100: if (wstrb_q[0]) mcr_q <= wdata_q[7:0];
+                3'b111: if (wstrb_q[0]) scr_q <= wdata_q[7:0];
+                default: ;
             endcase
         end
     end
 
-    // =================================================================
-    // reg read data & irq
-    // =================================================================
-    always_comb begin
-        rdata_o = 32'h0;
-        unique case (araddr_q[7:0])
-            8'h00: rdata_o = {24'h0, rx_data_q};
-            8'h08: rdata_o = (tx_state == TX_IDLE ? 32'h20 : 32'h0) | {31'h0, rx_valid_q}; // LSR: THRE(bit5)=TX idle, DR(bit0)=rx_valid_q
-            default: rdata_o = 32'h0;
-        endcase
+    // RBR read clears the rx pending flag
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+        if (!rst_ni) rx_valid_q <= 1'b0;
+        else if (rd_pulse && (araddr_q[2:0] == 3'b000) && !lcr_q[7]) rx_valid_q <= 1'b0;
     end
 
-    assign irq_o = rx_valid_q;
+    // ------------------------------------------------------------------
+    // read data: all registers are 8-bit-wide; replicate the byte across
+    // all four lanes so the 64->32 downszier finds it in the lane selected
+    // by (addr mod 4) for byte/halfword/word loads.
+    logic [7:0] rbyte;
+    always_comb begin
+        rbyte = 8'h0;
+        if (rd_pulse) begin
+            case (araddr_q[2:0])
+                3'b000: rbyte = dlab ? dll_q : rx_data_q;
+                3'b001: rbyte = dlab ? dlm_q : ier_q;
+                3'b010: rbyte = 8'h01; // IIR: no pending interrupt
+                3'b011: rbyte = lcr_q;
+                3'b100: rbyte = mcr_q;
+                3'b101: rbyte = {2'b0, thre, 4'b0, rx_valid_q}; // LSR: THRE(bit5), DR(bit0)
+                3'b110: rbyte = 8'h0;  // MSR
+                3'b111: rbyte = scr_q;
+                default: rbyte = 8'h0;
+            endcase
+        end
+    end
+    assign rdata_o = {rbyte, rbyte, rbyte, rbyte};
+    assign rvalid_o = rd_pulse;
+    assign rresp_o  = 2'b00;
+
+    assign irq_o = rx_valid_q & ier_q[0];
 
 endmodule
