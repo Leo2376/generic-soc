@@ -112,7 +112,13 @@ module uart_axi #(
                     if (tx_baud_cnt == BIT_CYCLES_W - 1) begin
                         tx_baud_cnt <= '0;
                         if (tx_bit_idx == 4'd7) begin
-                            tx_state   <= TX_STOP;
+                            /* 8th (MSB) data bit leaves the shift register */
+                            tx_o        <= tx_shift[0];
+                            tx_shift    <= {1'b0, tx_shift[7:1]};
+                            tx_bit_idx  <= 4'd8;
+                        end else if (tx_bit_idx == 4'd8) begin
+                            tx_o        <= 1'b1; /* stop bit */
+                            tx_state    <= TX_STOP;
                         end else begin
                             tx_bit_idx <= tx_bit_idx + 4'd1;
                             tx_o       <= tx_shift[0];

@@ -231,19 +231,19 @@ module qspi_axi #(
                             rx_byte_q[3:0] <= dq_in;
                         end
                     end else begin
-                        rx_byte_q <= {rx_byte_q[6:0], dq_in[0]};
+                        rx_byte_q <= {rx_byte_q[6:0], dq_in[1]};
                         bit_cnt_q <= bit_cnt_q + 3'd1;
                         if (bit_cnt_q == 3'd7) begin
                             bit_cnt_q  <= 3'd0;
-                            rx_shift_q <= {rx_byte_q[6:0], dq_in[0], rx_shift_q[31:8]};
+                            rx_shift_q <= {rx_byte_q[6:0], dq_in[1], rx_shift_q[31:8]};
                             xfer_q     <= xfer_q + 32'd1;
                             if (xfer_q + 32'd1 >= len_q) begin
-                                rx_hold_q  <= {rx_byte_q[6:0], dq_in[0], rx_shift_q[31:8]};
+                                rx_hold_q  <= {rx_byte_q[6:0], dq_in[1], rx_shift_q[31:8]};
                                 rx_avail_q <= 1'b1;
                                 busy_q     <= 1'b0;
                                 state_q    <= S_IDLE;
                             end else if (byte_cnt_q == 2'd3) begin
-                                rx_hold_q  <= {rx_byte_q[6:0], dq_in[0], rx_shift_q[31:8]};
+                                rx_hold_q  <= {rx_byte_q[6:0], dq_in[1], rx_shift_q[31:8]};
                                 rx_avail_q <= 1'b1;
                                 byte_cnt_q <= 2'd0;
                             end else begin

@@ -207,4 +207,14 @@ module tb_generic_soc;
         $display("\n[TB] PASS: UART banner written at %0t", $time);
     end
 
+    // ---- TEMPORARY QSPI debug ----
+    always @(posedge clk_sys) begin
+        if (rst_n && dut.u_qspi.arvalid_i && dut.u_qspi.arready_o)
+            $display("[DBG] %0t qspi AR %h", $time, dut.u_qspi.araddr_i);
+        if (rst_n && dut.u_qspi.rx_avail_q)
+            $display("[DBG] %0t rx word %h (xfer=%0d len=%0d st=%0d modelst=%0d)",
+                     $time, dut.u_qspi.rx_hold_q, dut.u_qspi.xfer_q,
+                     dut.u_qspi.len_q, dut.u_qspi.state_q, u_flash_model.st_q);
+    end
+
 endmodule

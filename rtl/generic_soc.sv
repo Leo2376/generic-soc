@@ -47,8 +47,9 @@ module generic_soc
     // GPIO bank (8 pins)
     inout  wire [7:0]   gpio_io,
     // QSPI config flash (user access after configuration)
-    output logic        qspi_cs_o,
+    inout  wire         qspi_cs_o,
     output logic        qspi_sclk_o,
+    output logic        qspi_busy_o,  // CCLK three-state control (STARTUPE2)
     inout  wire  [3:0]  qspi_dq_io,
     // Ethernet (RMII, LAN8720A PHY on the Nexys4 DDR)
     input  logic        eth_ref_clk_i,   // clean 50 MHz reference (MMCM)
@@ -605,6 +606,7 @@ module generic_soc
         .rvalid_o (p_rvalid[6]), .rready_i  (p_rready[6]),
         .qspi_cs_o   (qspi_cs_o),
         .qspi_sclk_o (qspi_sclk_o),
+        .qspi_busy_o (qspi_busy_o),
         .qspi_dq_io  (qspi_dq_io),
         .irq_o       (qspi_irq)
     );

@@ -65,7 +65,7 @@ module sim_flash #(
                 lo_nib <= ~lo_nib;
             end else begin
                 // 1 bit per SCK, MSB first
-                dq_o[0]     <= data_shift[7];
+                dq_o[1]     <= data_shift[7];   // x1 data out = DQ1 (MISO)
                 data_shift  <= {data_shift[6:0], 1'b0};
                 bit_cnt_q   <= bit_cnt_q + 6'd1;
                 if (bit_cnt_q == 6'd7) begin
