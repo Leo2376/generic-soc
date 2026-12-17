@@ -1,21 +1,39 @@
-# generic-soc boot ROM bring-up stub (RV64)
-# Prints a banner on the UART (0x10000000, THRE at +0x08 bit5), then idles.
-# Replaced by the OpenSBI/Linux loader in a later milestone.
+/* generic-soc boot ROM (RV64): bring-up banner + Linux loader + minimal SBI.
+ *
+ * Boot flow:
+ *   1. print banner, smoke-test DDR through the serial link pair
+ *   2. read the flash header (offset 0xA00000): magic, kernel size,
+ *      initramfs size (little-endian 32-bit words)
+ *   3. QSPI x4 fast-read kernel -> 0x80000000, initramfs -> 0x84000000
+ *   4. copy the embedded DTB -> 0x82200000
+ *   5. trampoline to S-mode: PMP all-memory, delegate traps/interrupts,
+ *      mepc = kernel entry, a0 = hartid 0, a1 = DTB; mret
+ *   6. M-mode trap handler implements a minimal SBI: legacy console
+ *      putchar, BASE (spec 0.2), TIME (set_timer via mtimecmp + MTI->STIP),
+ *      IPI (msip for hart 0), RFNC (fence), SRST (reboot).
+ *
+ * Memory map used (see generic_soc_pkg):
+ *   boot ROM  0x00010000   CLINT 0x02000000 (mtime@0, mtimecmp@8, msip@0x10)
+ *   UART      0x10000000   QSPI   0x10010000   GPIO 0x10020000
+ *   OC SRAM   0x20000000   DDR    0x80000000 (128 MB)
+ *
+ * OC SRAM scratch layout:
+ *   0x20001000..0x2000100F  flash header readout
+ *   0x20001004/08           SBI timer deadline (reused after loading)
+ *   0x20001100..            SBI trap handler register save area (9 words:
+ *                           t0-t6, a0, a1)
+ */
 
     .section .text.init
     .globl _start
 _start:
-    li      sp, 0x20004000          # top of on-chip SRAM (128 KB @ 0x2000_0000)
+    csrw    mie, zero               /* no M interrupts until SBI arms the timer */
+    li      sp, 0x20004000          /* top of on-chip SRAM (128 KB) */
 
     la      a0, banner
-1:  lbu     a1, 0(a0)
-    beqz    a1, 2f
-    jal     putc
-    addi    a0, a0, 1
-    j       1b
+    jal     puts
 
-2:  # ---- DDR smoke test through the serial link pair ----
-    # write patterns to 0x8000_0000, read back, compare
+    /* DDR smoke test through the serial link pair */
     li      t0, 0x80000000
     li      t1, 0x12345678
     sw      t1, 0(t0)
@@ -28,10 +46,9 @@ _start:
     addi    t3, t3, 1
     blt     t3, t4, 1b
 
-    lw      t5, 0(t0)                # read back the pattern
+    lw      t5, 0(t0)
     xor     t6, t5, t1
     bnez    t6, ddr_fail
-
     li      t3, 0
     li      t4, 16
 2:  slli    t6, t3, 2
@@ -43,37 +60,298 @@ _start:
     blt     t3, t4, 2b
 
     la      a0, ddr_ok
-    j       3f
+    jal     puts
+    j       load_kernel
 ddr_fail:
     la      a0, ddr_bad
-3:  lbu     a1, 0(a0)
-    beqz    a1, 4f
+    jal     puts
+    j       hang
+
+/* QSPI streaming read: a0 = dst (word aligned), a1 = flash offset,
+ * a2 = length in bytes (multiple of 4). Clobbers t0-t6, t2. */
+qspi_read:
+    li      t2, 0x10010000          /* QSPI base */
+    sw      a1, 0x04(t2)            /* ADDR */
+    sw      a2, 0x08(t2)            /* LEN */
+    li      t1, 0x300               /* QUAD_EN(8) | START(9) */
+    sw      t1, 0x00(t2)            /* CTRL */
+    mv      t3, a0                  /* dst cursor */
+    mv      t4, a2                  /* remaining */
+qr_wait:
+    lw      t5, 0x0C(t2)            /* STATUS */
+    andi    t5, t5, 2               /* rx_avail */
+    beqz    t5, qr_wait
+    lw      t6, 0x10(t2)            /* DATA (32-bit word) */
+    sw      t6, 0(t3)
+    addi    t3, t3, 4
+    addi    t4, t4, -4
+    bgtz    t4, qr_wait
+    ret
+
+/* load kernel + initramfs from flash, copy DTB, trampoline to S-mode */
+load_kernel:
+    li      a0, 0x20001000          /* scratch in OC SRAM */
+    li      a1, 0xA00000
+    li      a2, 16
+    jal     qspi_read
+    li      t0, 0x20001000
+    lw      t1, 0(t0)               /* magic */
+    li      t2, 0x4E344452          /* "N4DR" */
+    bne     t1, t2, hdr_fail
+    lw      s1, 4(t0)               /* kernel size */
+    lw      s2, 8(t0)               /* initramfs size */
+
+    /* pad sizes to multiples of 4 */
+    addi    t0, s1, 3
+    andi    s1, t0, -4
+    addi    t0, s2, 3
+    andi    s2, t0, -4
+
+    /* kernel -> 0x80000000 */
+    li      a0, 0x80000000
+    li      a1, 0x400000
+    mv      a2, s1
+    jal     qspi_read
+    /* initramfs -> 0x84000000 (skip when absent: a zero-length QSPI
+     * transfer would still deliver one garbage word) */
+    beqz    s2, no_initrd
+    li      a0, 0x84000000
+    li      a1, 0x800000
+    mv      a2, s2
+    jal     qspi_read
+no_initrd:
+
+    /* DTB -> 0x82200000 */
+    la      t0, _dtb_start
+    li      t1, 0x82200000
+1:  lw      t2, 0(t0)
+    sw      t2, 0(t1)
+    addi    t0, t0, 4
+    addi    t1, t1, 4
+    la      t3, _dtb_end
+    blt     t0, t3, 1b
+
+    la      a0, booting
+    jal     puts
+
+    j       trampoline
+
+hdr_fail:
+    la      a0, hdr_bad
+    jal     puts
+    j       hang
+
+/* M-mode -> S-mode trampoline */
+trampoline:
+    /* PMP entry 0: R|W|X, A=NAPOT, L=0; pmpaddr = all ones covers the
+     * whole address space (pmpaddr holds addr[55:2]) */
+    li      t0, 0x1F
+    csrw    pmpcfg0, t0
+    li      t1, -1
+    csrw    pmpaddr0, t1
+
+    /* delegate S interrupts (SSI=1, STI=5, SEI=9) and exceptions.
+     * ecall-from-S (bit 9) must stay in M-mode: it is the SBI entry. */
+    li      t0, 0x222
+    csrw    mideleg, t0
+    li      t0, 0xA1FF
+    csrw    medeleg, t0
+
+    /* SBI trap vector */
+    la      t0, sbi_handler
+    csrw    mtvec, t0
+
+    /* disarm the machine timer (mtimecmp = -1) */
+    li      t0, 0x02000008
+    li      t1, -1
+    sw      t1, 0(t0)
+    sw      t1, 4(t0)
+
+    /* enter S-mode: mstatus.MPP[12:11] = 01 */
+    li      t0, 0x800
+    csrs    mstatus, t0
+    li      t0, 0x80000000
+    csrw    mepc, t0                /* kernel entry */
+    li      a0, 0                   /* hartid */
+    li      a1, 0x82200000          /* DTB */
+    mret
+
+hang:
+    wfi
+    j       hang
+
+/* SBI: M-mode trap handler (mtvec, direct mode).
+ * Saves/restores t0-t6, a0, a1 to the OC SRAM scratch area. */
+sbi_handler:
+    /* save the caller's t0 first: csrr t0, mepc would clobber it */
+    li      t6, 0x20001100
+    sw      t0, 0(t6)
+    sw      t1, 4(t6)
+    sw      t2, 8(t6)
+    sw      t3, 12(t6)
+    sw      t4, 16(t6)
+    sw      t5, 20(t6)
+    sw      a0, 24(t6)
+    sw      a1, 28(t6)
+    csrr    t0, mcause
+    sw      t0, 32(t6)
+    bgez    t0, sbi_exc             /* exception */
+
+    /* interrupts: only MTI (0x8000000000000007) expected */
+    li      t1, 0x8000000000000007
+    bne     t0, t1, sbi_ret
+
+    /* timer fired: reached the deadline? */
+    li      t2, 0x02000000          /* CLINT */
+    lw      t3, 0(t2)               /* mtime lo */
+    lw      t4, 4(t2)               /* mtime hi */
+    li      t2, 0x20001004          /* deadline */
+    lw      t5, 0(t2)
+    lw      t6, 4(t2)
+    bgtu    t4, t6, sbi_timer_fire
+    bltu    t4, t6, sbi_timer_rearm
+    bltu    t3, t5, sbi_timer_rearm
+sbi_timer_fire:
+    /* inject STIP (delegated: S-mode takes the timer interrupt) */
+    li      t0, 32                  /* MIP_STIP = bit 5 */
+    csrs    mip, t0
+    /* disarm MTI */
+    li      t0, 0x02000008
+    li      t1, -1
+    sw      t1, 0(t0)
+    sw      t1, 4(t0)
+    li      t0, 128                 /* mie.MTIE = bit 7 */
+    csrrc   zero, mie, t0
+    j       sbi_ret
+sbi_timer_rearm:
+    li      t0, 0x02000008
+    sw      t5, 0(t0)
+    sw      t6, 4(t0)
+    j       sbi_ret
+
+sbi_exc:
+    /* only ecall-from-S (mcause 9) handled */
+    li      t1, 9
+    bne     t0, t1, sbi_ret
+    /* a7 = extension, a6 = function */
+    li      t1, 0x10                /* BASE */
+    beq     a7, t1, sbi_base
+    li      t1, 0x54494D45          /* TIME */
+    beq     a7, t1, sbi_time
+    li      t1, 0x01                /* legacy console putchar */
+    beq     a7, t1, sbi_putchar
+    li      t1, 0x735049            /* IPI */
+    beq     a7, t1, sbi_ipi
+    li      t1, 0x53525354          /* SRST */
+    beq     a7, t1, sbi_reset
+    li      t1, 0x52464E43          /* RFNC */
+    beq     a7, t1, sbi_fence
+    li      a0, -2                  /* NOT_SUPPORTED */
+    j       sbi_ret
+sbi_base:
+    beqz    a6, 1f                  /* fid 1: impl id 0 */
+    li      a0, 0
+    li      a1, 0
+    j       sbi_ret
+1:  li      a0, 2                   /* fid 0: spec version 2.0 */
+    j       sbi_ret
+sbi_time:
+    /* deadline (64-bit) in a0/a1; stash and arm the M timer */
+    li      t2, 0x20001004
+    sw      a0, 0(t2)
+    sw      a1, 4(t2)
+    li      t2, 0x02000000      /* CLINT */
+    lw      t3, 0(t2)           /* mtime lo */
+    lw      t4, 4(t2)           /* mtime hi */
+    li      t2, 0x20001004
+    lw      t5, 0(t2)           /* deadline lo */
+    lw      t6, 4(t2)           /* deadline hi */
+    bgtu    t4, t6, 1f
+    bltu    t4, t6, 2f
+    bltu    t3, t5, 2f
+1:  li      t0, 32              /* deadline passed: inject STIP now */
+    csrs    mip, t0
+    j       sbi_ret
+2:  li      t0, 0x02000008      /* mtimecmp */
+    sw      t5, 0(t0)
+    sw      t6, 4(t0)
+    li      t0, 128             /* mie.MTIE */
+    csrs    mie, t0
+    j       sbi_ret
+sbi_putchar:
+    mv      a1, a0
     jal     putc
-    addi    a0, a0, 1
-    j       3b
+    li      a0, 0
+    j       sbi_ret
+sbi_ipi:
+    beqz    a0, 1f                  /* hart 0 only */
+    li      a0, -3                  /* INVALID_PARAM */
+    j       sbi_ret
+1:  li      t0, 0x02000010          /* msip */
+    li      t1, 1
+    sw      t1, 0(t0)
+    li      a0, 0
+    j       sbi_ret
+sbi_reset:
+    j       _start                  /* warm reboot (ROM re-runs) */
+sbi_fence:
+    fence.i
+    li      a0, 0
+    j       sbi_ret
+sbi_ret:
+    csrr    t0, mcause
+    bgez    t0, sbi_ret_exc
+    /* interrupt: fully transparent, restore the interrupted context.
+     * (t6 is reloaded after use, so it can serve as the base again) */
+    li      t6, 0x20001100
+    lw      t0, 0(t6)
+    lw      t1, 4(t6)
+    lw      t2, 8(t6)
+    lw      t3, 12(t6)
+    lw      t4, 16(t6)
+    lw      t5, 20(t6)
+    lw      a0, 24(t6)
+    lw      a1, 28(t6)
+    mret
+sbi_ret_exc:
+    /* SBI call: a0/a1 carry the result; t0-t6 are caller-clobbered per
+     * the RISC-V ABI. Advance mepc past the ecall. */
+    csrr    t0, mepc
+    addi    t0, t0, 4
+    csrw    mepc, t0
+    mret
 
-4:  # ping the GPIO outputs (LEDs) once, then sleep
-    li      t0, 0x10020000          # GPIO base
-    li      t1, 0xaa
-    sw      t1, 0x00(t0)             # GPIO_OUT
-    li      t1, 0xFF
-    sw      t1, 0x04(t0)             # GPIO_OE
+/* UART: 16550 layout, LSR at +0x05 (THRE = bit 5) */
+puts:                                /* a0 = string; clobbers t4, t5, a1 */
+    mv      t4, a0
+    mv      t5, ra                   /* keep the caller's return address:
+                                        the inner jal ra, putc clobbers ra */
+1:  lbu     a1, 0(t4)
+    beqz    a1, 2f
+    jal     ra, putc
+    addi    t4, t4, 1
+    j       1b
+2:  jr      t5
 
-5:  wfi
-    j       5b
-
-putc:                                # a1 = char
-    li      t2, 0x10000000          # UART base
-1:  lbu     t3, 0x05(t2)             # LSR (16550 layout)
-    andi    t3, t3, 0x20             # THRE
-    beqz    t3, 1b                   # wait THRE
-    sb      a1, 0x00(t2)             # THR
+putc:                                /* a1 = char */
+    li      t2, 0x10000000          /* UART base */
+1:  lbu     t3, 0x05(t2)            /* LSR */
+    andi    t3, t3, 0x20            /* THRE */
+    beqz    t3, 1b
+    sb      a1, 0x00(t2)            /* THR */
     ret
 
     .section .rodata
 banner:
-    .ascii "generic-soc: CVA6 alive\n\0"
+    .ascii "generic-soc boot ROM loader\n\0"
 ddr_ok:
     .ascii "ddr: ok via serial link\n\0"
 ddr_bad:
     .ascii "ddr: FAIL\n\0"
+booting:
+    .ascii "booting linux from qspi...\n\0"
+hdr_bad:
+    .ascii "flash header: bad magic\n\0"
+
+    .section .dtb,"a",@progbits
+    .incbin "n4ddr.dtb"

@@ -10,7 +10,7 @@ module tb_generic_soc;
     localparam time TckLink2 = 21.6ns;   // remote die clock (independent phase)
     localparam int  UartCyc  = 289;      // 33.33 MHz / 115200
     localparam time TckRef   = 20ns;     // 50 MHz RMII reference
-    localparam time Timeout  = 8ms;
+    localparam time Timeout  = 20ms;
 
     logic clk_sys = 1'b0;
     logic clk_link2 = 1'b0;
@@ -24,7 +24,7 @@ module tb_generic_soc;
 
     wire [7:0] gpio;
 
-    // QSPI flash pins (idle; z on data = flash released)
+    // QSPI flash pins (looped to the behavioral flash model)
     logic qspi_cs, qspi_sclk;
     wire [3:0] qspi_dq;
 
@@ -77,32 +77,22 @@ module tb_generic_soc;
     // 50 MHz RMII reference in sim
     always #(TckRef/2) eth_refclk = ~eth_refclk;
 
+    // behavioral QSPI flash model (loader reads kernel/initramfs from it)
+`ifndef FLASH_HEX_FILE
+`define FLASH_HEX_FILE "flash.hex"
+`endif
+    sim_flash #(.NUM_WORDS(1 << 22)) u_flash_model (
+        .clk_i  (clk_sys),
+        .cs_ni  (qspi_cs),
+        .sck_i  (qspi_sclk),
+        .dq_io  (qspi_dq)
+    );
+
     // DDR model (in sim the SoC wires slink2's AXI out to this internally? No:
     // the model is inside the SoC under GENERIC_SOC_SIM; these ports idle)
     assign ddr_rsp = '0;
 
-    // ---- UART TX decoder: print the console stream ----
-    task automatic uart_decode;
-        logic [7:0] b;
-        forever begin
-            @(negedge uart_tx);
-            #(TckSys * UartCyc / 2);
-            if (uart_tx != 1'b0) continue; // glitch
-            for (int i = 0; i < 8; i++) begin
-                #(TckSys * UartCyc);
-                b[i] = uart_tx;
-            end
-            #(TckSys * UartCyc); // stop bit
-            $write("%c", b);
-            if (b == "\n") $fflush();
-        end
-    endtask
-
-    initial begin
-        fork
-            uart_decode();
-        join_none
-    end
+    // console output comes from the THR-write probe below (authoritative)
 
     // ---- reset + supervision ----
     initial begin
@@ -137,20 +127,6 @@ module tb_generic_soc;
     longint unsigned ar_cnt, ar_ddr_cnt, rom_rd_cnt, wr_cnt;
     longint unsigned lite_ar_cnt, lite_r_cnt, r_cnt;
     longint unsigned p1_ar_cnt, p1_ar_v_cnt, uart_rd_cnt;
-    int r1_cnt = 0, aw_cnt2 = 0, wl_cnt2 = 0;
-    always @(posedge clk_sys) begin
-        if (rst_n && dut.dbg_p0_aw_hs && dut.dbg_banner_led === 1'b1 && aw_cnt2 < 8) begin
-            aw_cnt2++;
-            $display("[AWP0] #%0d t=%0t addr=%h", aw_cnt2, $time, dut.dbg_p0_aw_addr);
-        end
-        if (rst_n && dut.dbg_p0_w_any && dut.dbg_banner_led === 1'b1 && wl_cnt2 < 20) begin
-            wl_cnt2++;
-            $display("[WP0] #%0d t=%0t data=%h strb=%b last=%b | aw.len=%0d aw.size=%0d",
-                     wl_cnt2, $time, dut.dbg_p0_w_data, dut.dbg_p0_w_strb,
-                     dut.dbg_p0_w_last, dut.dbg_p0_w_len, dut.dbg_p0_aw_size);
-        end
-    end
-
     // DDR model side probes (clk_link2 domain)
     logic [31:0] ddr_aw_cnt, ddr_w_cnt, ddr_r_cnt, ddr_rdata_s, ddr_araddr_s;
     int r2_cnt = 0, w2_cnt = 0;
@@ -161,22 +137,10 @@ module tb_generic_soc;
             if (dut.dbg_ddr_w_last) ddr_w_cnt  <= ddr_w_cnt + 1;
             if (dut.slink2_out_req.w_valid && dut.slink2_out_rsp.w_ready) begin
                 ddr_w_total <= ddr_w_total + 1;
-                if (w2_cnt < 12) begin
-                    w2_cnt++;
-                    $display("[WMOD] #%0d t=%0t data=%h strb=%b last=%b",
-                             w2_cnt, $time, dut.slink2_out_req.w.data,
-                             dut.slink2_out_req.w.strb, dut.slink2_out_req.w.last);
-                end
             end
             if (dut.dbg_ddr_r_hs) begin
                 ddr_r_cnt   <= ddr_r_cnt + 1;
                 ddr_rdata_s <= dut.dbg_ddr_rdata;
-                if (r2_cnt < 12) begin
-                    r2_cnt++;
-                    $display("[RSLV2] #%0d t=%0t data=%h id=%h last=%b",
-                             r2_cnt, $time, dut.slink2_out_rsp.r.data,
-                             dut.slink2_out_rsp.r.id, dut.slink2_out_rsp.r.last);
-                end
             end
             if (dut.slink2_out_req.ar_valid) ddr_araddr_s <= dut.dbg_ddr_raddr;
         end
@@ -190,7 +154,7 @@ module tb_generic_soc;
     end
 
     logic [31:0] ar_addr_s;
-    logic [6:0]  p_arv_s;
+    logic [10:0] p_arv_s;
     always @(posedge clk_sys) if (dut.dbg_ar_hs) begin ar_addr_s = dut.dbg_ar_addr; p_arv_s = dut.dbg_p_arvalid; end
     initial {ar_cnt, ar_ddr_cnt, rom_rd_cnt, wr_cnt, lite_ar_cnt, lite_r_cnt, r_cnt, p1_ar_cnt, p1_ar_v_cnt, uart_rd_cnt} = '0;
     always @(posedge clk_sys) begin
@@ -208,25 +172,12 @@ module tb_generic_soc;
         end
     end
 
-    // early trace of the decoder input path
-    initial begin
-        #1;
-        $display("[ROMCHECK] rom[0]=%h rom[1]=%h rom[2]=%h",
-                 dut.u_rom.rom[0], dut.u_rom.rom[1], dut.u_rom.rom[2]);
-    end
-    logic [31:0] dbg_ar_addr_d;
-    always @(posedge clk_sys) dbg_ar_addr_d <= dut.dbg_ar_addr;
-    int ar_trace_cnt = 0, r_trace_cnt = 0;
+    // capture UART transmit bytes as written to THR (authoritative output)
     always @(posedge clk_sys) begin
-        if (rst_n && dut.dbg_ar_hs && ar_trace_cnt < 40) begin
-            ar_trace_cnt++;
-            $display("[ARTRACE] #%0d t=%0t addr=%h", ar_trace_cnt, $time, dbg_ar_addr_d);
-        end
-        if (rst_n && dut.dbg_r_hs && r_trace_cnt < 12) begin
-            r_trace_cnt++;
-            $display("[RTRACE] #%0d t=%0t rdata=%h resp=%h last=%b id=%h",
-                     r_trace_cnt, $time, dut.bus_rsp.r.data, dut.bus_rsp.r.resp,
-                     dut.bus_rsp.r.last, dut.bus_rsp.r.id);
+        if (rst_n && dut.u_uart.wr_pulse && dut.u_uart.awaddr_q[2:0] == 3'b000 &&
+            dut.u_uart.lcr_q[7] == 1'b0) begin
+            $write("%c", dut.u_uart.wdata_q[7:0]);
+            if (dut.u_uart.wdata_q[7:0] == "\n") $fflush();
         end
     end
 

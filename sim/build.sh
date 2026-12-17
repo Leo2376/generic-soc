@@ -9,6 +9,7 @@ mkdir -p build
 ARGS=(-Wno-fatal -Wno-ENUMVALUE -Wno-BLKANDNBLK
       +define+GENERIC_SOC_SIM
       +define+ROM_HEX_FILE=\"$ROOT/fw/rom.hex\"
+      +define+FLASH_HEX_FILE=\"$ROOT/sw/flash.hex\"
       --top-module tb_generic_soc
       --timing --binary -o "$ROOT/build/vsim"
      )

@@ -91,7 +91,7 @@ module generic_soc
     output logic        dbg_p1_ar,        // demux port1 AR handshake
     output logic        dbg_p1_ar_v,      // demux port1 AR valid (stuck?)
     output logic [31:0] dbg_ar_addr,      // last AR address (system bus)
-    output logic [6:0]  dbg_p_arvalid,    // decoder per-slave AR valid
+    output logic [10:0] dbg_p_arvalid,    // decoder per-slave AR valid
     output logic [2:0]  dbg_aw_sel,       // decoder write slave select
     output logic [2:0]  dbg_aw_sel_q
 );
@@ -434,13 +434,13 @@ module generic_soc
     // ------------------------------------------------------------------
     // slave index: 0 ROM, 1 CLINT, 2 UART, 3 GPIO, 4 slink1 regs,
     //              5 slink2 regs, 6 QSPI, 7 Ethernet, 8 PLIC, 9 DECERR
-    logic [9:0][31:0] p_awaddr;  logic [9:0] p_awvalid;  logic [9:0] p_awready;
-    logic [9:0][31:0] p_wdata;   logic [9:0] p_wvalid;   logic [9:0] p_wready;
-    logic [9:0][3:0]  p_wstrb;
-    logic [9:0]       p_bvalid;  logic [9:0] p_bready;   logic [9:0][1:0] p_bresp;
-    logic [9:0][31:0] p_araddr;  logic [9:0] p_arvalid;  logic [9:0] p_arready;
-    logic [9:0][31:0] p_rdata;   logic [9:0] p_rvalid;   logic [9:0] p_rready;
-    logic [9:0][1:0]  p_rresp;
+    logic [10:0][31:0] p_awaddr;  logic [10:0] p_awvalid;  logic [10:0] p_awready;
+    logic [10:0][31:0] p_wdata;   logic [10:0] p_wvalid;   logic [10:0] p_wready;
+    logic [10:0][3:0]  p_wstrb;
+    logic [10:0]       p_bvalid;  logic [10:0] p_bready;   logic [10:0][1:0] p_bresp;
+    logic [10:0][31:0] p_araddr;  logic [10:0] p_arvalid;  logic [10:0] p_arready;
+    logic [10:0][31:0] p_rdata;   logic [10:0] p_rvalid;   logic [10:0] p_rready;
+    logic [10:0][1:0]  p_rresp;
 
     axi_lite_decoder u_decoder (
         .clk_i    (clk_sys_i),
@@ -475,16 +475,30 @@ module generic_soc
     // ------------------------------------------------------------------
     // Slaves
     // ------------------------------------------------------------------
-    // ---- slave 9: DECERR fallback (always ready, error response) ----
+    // ---- slave 9: OC SRAM scratch ----
+    scratch_ram_axi u_scratch (
+        .clk_i    (clk_sys_i),
+        .rst_ni   (rst_sys_ni),
+        .awaddr_i (p_awaddr[9]), .awvalid_i (p_awvalid[9]), .awready_o (p_awready[9]),
+        .wdata_i  (p_wdata[9]),  .wvalid_i  (p_wvalid[9]),  .wready_o  (p_wready[9]),
+        .wstrb_i  (p_wstrb[9]),
+        .bresp_o  (p_bresp[9]),  .bvalid_o  (p_bvalid[9]),  .bready_i  (p_bready[9]),
+        .araddr_i (p_araddr[9]),
+        .arvalid_i(p_arvalid[9]),.arready_o (p_arready[9]),
+        .rdata_o  (p_rdata[9]),  .rresp_o   (p_rresp[9]),
+        .rvalid_o (p_rvalid[9]), .rready_i  (p_rready[9])
+    );
+
+    // ---- slave 10: DECERR fallback (always ready, error response) ----
     always_comb begin
-        p_awready[9] = 1'b1;
-        p_wready[9]  = 1'b1;
-        p_bvalid[9]  = 1'b1;   // immediate B response
-        p_arready[9] = 1'b1;
-        p_rvalid[9]  = 1'b1;   // immediate R response
-        p_rdata[9]   = 32'h0;
-        p_bresp[9]   = 2'b10;  // DECERR
-        p_rresp[9]   = 2'b10;
+        p_awready[10] = 1'b1;
+        p_wready[10]  = 1'b1;
+        p_bvalid[10]  = 1'b1;   // immediate B response
+        p_arready[10] = 1'b1;
+        p_rvalid[10]  = 1'b1;   // immediate R response
+        p_rdata[10]   = 32'h0;
+        p_bresp[10]   = 2'b10;  // DECERR
+        p_rresp[10]   = 2'b10;
     end
 
     // ---- slave 0: boot ROM ----

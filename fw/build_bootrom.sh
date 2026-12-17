@@ -5,7 +5,13 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FW="$ROOT/fw"
 CROSS="${CROSS:-riscv64-unknown-elf-}"
 
-"${CROSS}gcc" -march=rv64imac_zicsr -mabi=lp64 -nostdlib -nostartfiles \
+# device tree (embedded into the ROM via .incbin)
+if command -v dtc >/dev/null; then
+    dtc -I dts -O dtb -o "$FW/n4ddr.dtb" "$ROOT/sw/n4ddr.dts"
+fi
+
+"${CROSS}gcc" -march=rv64imac_zicsr_zifencei -mabi=lp64 -nostdlib -nostartfiles \
+    -I "$FW" \
     -T "$FW/bootrom.ld" -o "$FW/bootrom.elf" "$FW/bootrom.S"
 "${CROSS}objcopy" -O binary "$FW/bootrom.elf" "$FW/bootrom.bin"
 

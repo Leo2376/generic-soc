@@ -4,7 +4,7 @@
 module axi_ram_model
     import generic_soc_pkg::*;
 #(
-    parameter int unsigned NUM_WORDS = 1 << 22   // 16 MB
+    parameter int unsigned NUM_WORDS = 1 << 27   // 128 MB (matches the real DDR window)
 ) (
     input  logic clk_i,
     input  logic rst_ni,

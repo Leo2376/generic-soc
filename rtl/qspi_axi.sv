@@ -66,10 +66,17 @@ module qspi_axi #(
     logic [31:0] len_q;           // bytes remaining
     logic [31:0] xfer_q;          // bytes transferred
     logic [31:0] tx_shift_q;      // command+address shift (MSB first)
-    logic [31:0] rx_shift_q;      // RX bit assembly
-    logic [2:0]  bit_cnt_q;       // bits within the current protocol field
-    logic [5:0]  word_bits_q;     // bits accumulated in the current 32-bit word
-    logic        rx_avail_q;      // a full word sits in rx_shift_q
+    logic [31:0] rx_shift_q;      // RX bit/nibble shift (streaming)
+    logic [31:0] rx_hold_q;       // completed word, held for the CPU read
+    logic [7:0]  rx_byte_q;       // byte being assembled from bits/nibbles
+    logic [2:0]  bit_cnt_q;       // bits/nibbles within the current field
+    logic [1:0]  byte_cnt_q;      // bytes accumulated in the current word
+    logic        rx_avail_q;      // a full word sits in rx_hold_q
+    logic        rx_stall;        // freeze SCK while the CPU has not read
+
+    // flow control: pause the transfer while an unread word is held, so no
+    // byte is ever lost regardless of how slow the consumer polls.
+    assign rx_stall = (state_q == S_DATA) && rx_avail_q;
 
     // register file view
     logic [31:0] ctrl_q;
@@ -91,7 +98,7 @@ module qspi_axi #(
         if (!rst_ni) begin
             div_q <= '0;
             sck_q <= 1'b0;
-        end else if (busy_q) begin
+        end else if (busy_q && !rx_stall) begin
             if (div_end) begin
                 div_q <= '0;
                 sck_q <= ~sck_q;
@@ -125,14 +132,16 @@ module qspi_axi #(
             len_q       <= '0;
             xfer_q      <= '0;
             tx_shift_q  <= '0;
+            rx_shift_q  <= '0;
+            rx_hold_q   <= '0;
+            rx_byte_q   <= '0;
             bit_cnt_q   <= '0;
-            word_bits_q <= '0;
+            byte_cnt_q  <= '0;
             rx_avail_q  <= 1'b0;
         end else begin
             // word consumption by the software
-            if (rx_avail_q && reg_re && araddr_i[7:0] == 8'h10) begin
+            if (rx_avail_q && reg_re && araddr_q[7:0] == 8'h10) begin
                 rx_avail_q  <= 1'b0;
-                word_bits_q <= 6'd0;
             end
 
             case (state_q)
@@ -145,7 +154,7 @@ module qspi_axi #(
                         tx_shift_q <= {(ctrl_q[8] ? CMD_QUAD_READ : CMD_READ),
                                        addr_q_reg[23:0]};
                         bit_cnt_q  <= 3'd0;
-                        word_bits_q<= 6'd0;
+                        byte_cnt_q <= 2'd0;
                         state_q    <= S_CMD;
                     end
                 end
@@ -166,12 +175,16 @@ module qspi_axi #(
                         if (bit_cnt_q == 3'd5) begin
                             bit_cnt_q  <= 3'd0;
                             state_q    <= S_DUMMY;
+                        end else begin
+                            bit_cnt_q  <= bit_cnt_q + 3'd1;
                         end
                     end else begin
                         tx_shift_q <= {tx_shift_q[30:0], 1'b0};
                         if (bit_cnt_q == 3'd7) begin
                             bit_cnt_q  <= 3'd0;
                             state_q    <= S_DATA;
+                        end else begin
+                            bit_cnt_q  <= bit_cnt_q + 3'd1;
                         end
                     end
                 end
@@ -185,29 +198,49 @@ module qspi_axi #(
                     end
                 end
 
-                S_DATA: if (sck_rise) begin
-                    // sample 4 bits (quad) or 1 bit (x1)
+                S_DATA: if (sck_rise && !rx_stall) begin
+                    // assemble bits/nibbles into rx_byte_q, completed bytes
+                    // into rx_hold_q (first byte -> LSB lane, little endian)
                     if (quad_q) begin
-                        rx_shift_q <= {rx_shift_q[27:0], dq_in};
-                        if (word_bits_q >= 6'd28) begin
-                            word_bits_q <= 6'd4;
-                            rx_avail_q  <= 1'b1;
+                        bit_cnt_q <= bit_cnt_q + 3'd1;
+                        if (bit_cnt_q[0]) begin
+                            // second nibble: rx_byte_q[3:0] = first nibble
+                            rx_shift_q <= {rx_byte_q[3:0], dq_in, rx_shift_q[31:8]};
+                            xfer_q     <= xfer_q + 32'd1;
+                            if (byte_cnt_q == 2'd3 || xfer_q + 32'd1 >= len_q) begin
+                                rx_hold_q  <= {rx_byte_q[3:0], dq_in, rx_shift_q[31:8]};
+                                rx_avail_q <= 1'b1;
+                                byte_cnt_q <= 2'd0;
+                            end else begin
+                                byte_cnt_q <= byte_cnt_q + 2'd1;
+                            end
+                            if (xfer_q + 32'd1 >= len_q) begin
+                                busy_q  <= 1'b0;
+                                state_q <= S_IDLE;
+                            end
                         end else begin
-                            word_bits_q <= word_bits_q + 6'd4;
+                            rx_byte_q[3:0] <= dq_in;
                         end
                     end else begin
-                        rx_shift_q <= {rx_shift_q[30:0], dq_in[0]};
-                        if (word_bits_q >= 6'd7) begin
-                            word_bits_q <= 6'd1;
-                            rx_avail_q  <= 1'b1;
-                        end else begin
-                            word_bits_q <= word_bits_q + 6'd1;
+                        rx_byte_q <= {rx_byte_q[6:0], dq_in[0]};
+                        bit_cnt_q <= bit_cnt_q + 3'd1;
+                        if (bit_cnt_q == 3'd7) begin
+                            bit_cnt_q  <= 3'd0;
+                            rx_shift_q <= {rx_byte_q[6:0], dq_in[0], rx_shift_q[31:8]};
+                            xfer_q     <= xfer_q + 32'd1;
+                            if (xfer_q + 32'd1 >= len_q) begin
+                                rx_hold_q  <= {rx_byte_q[6:0], dq_in[0], rx_shift_q[31:8]};
+                                rx_avail_q <= 1'b1;
+                                busy_q     <= 1'b0;
+                                state_q    <= S_IDLE;
+                            end else if (byte_cnt_q == 2'd3) begin
+                                rx_hold_q  <= {rx_byte_q[6:0], dq_in[0], rx_shift_q[31:8]};
+                                rx_avail_q <= 1'b1;
+                                byte_cnt_q <= 2'd0;
+                            end else begin
+                                byte_cnt_q <= byte_cnt_q + 2'd1;
+                            end
                         end
-                    end
-                    xfer_q <= xfer_q + 32'd1;
-                    if (xfer_q + 32'd1 >= len_q) begin
-                        busy_q <= 1'b0;
-                        state_q<= S_IDLE;
                     end
                 end
 
@@ -326,7 +359,7 @@ module qspi_axi #(
             8'h04:   rdata_mux = addr_q_reg;
             8'h08:   rdata_mux = len_q_reg;
             8'h0C:   rdata_mux = {30'b0, rx_avail_q, busy_q};
-            8'h10:   rdata_mux = rx_shift_q;
+            8'h10:   rdata_mux = rx_hold_q;
             default: rdata_mux = 32'hdeadbeef;
         endcase
     end

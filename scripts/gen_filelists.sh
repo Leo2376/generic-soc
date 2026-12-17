@@ -119,8 +119,9 @@ for f in "$ROOT"/rtl/*.sv; do
     [ "$(basename "$f")" = "generic_soc_pkg.sv" ] && continue
     add "$f"
 done
-# simulation-only stand-ins for Xilinx primitives (IOBUF etc.)
+# simulation-only helpers: Xilinx primitive stand-ins (IOBUF) + flash model
 add "$ROOT/rtl/sim/sim_prims.sv"
+add "$ROOT/rtl/sim/sim_flash.sv"
 
 # ------------------------------------------------ include dirs
 INC="$OUT/include_dirs.txt"
@@ -141,6 +142,6 @@ INC="$OUT/include_dirs.txt"
 } > "$INC"
 
 # ------------------------------------------------ synth-only list
-grep -v "rand_id_queue\|rand_verif\|clk_rst_gen\|sim/sim_prims" "$ALL" > "$OUT/all_files_synth.txt" || true
+grep -v "rand_id_queue\|rand_verif\|clk_rst_gen\|sim/sim_prims\|sim/sim_flash" "$ALL" > "$OUT/all_files_synth.txt" || true
 
 echo "wrote $ALL ($(wc -l < "$ALL") files)"

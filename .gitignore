@@ -13,3 +13,4 @@ build/vsim*
 trace_*.dasm
 fw/bootrom.elf
 fw/bootrom.bin
+fw/n4ddr.dtb

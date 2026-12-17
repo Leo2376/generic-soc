@@ -22,6 +22,21 @@ module top_n4ddr
     // GPIO bank (8 pins on Pmod JA)
     inout  wire [7:0]   gpio_io,
 
+    // QSPI config flash (user access after configuration)
+    output wire        qspi_cs_o,        // to FCS_B pin
+    inout  wire [3:0]  qspi_dq_io,       // DQ[3:0] on the shared config pins
+
+    // Ethernet (RMII, LAN8720A PHY)
+    output wire        eth_refclk,       // 50 MHz to the PHY
+    output wire [1:0]  eth_txd,
+    output wire        eth_txen,
+    input  wire [1:0]  eth_rxd,
+    input  wire        eth_crsdv,
+    output wire        eth_rstn,
+    output wire        eth_mdc,
+    inout  wire        eth_mdio,
+    input  wire        eth_intn,
+
     // DDR2 physical interface (MIG; pin constraints from the MIG XDC)
     inout  wire [15:0] ddr2_dq,
     inout  wire [1:0]  ddr2_dqs_n,
@@ -88,12 +103,39 @@ module top_n4ddr
     assign rst_sys_n = rst_ff[0];
 
     // ------------------------------------------------------------------
+    // Ethernet RMII reference clock: clean 50 MHz from the 100 MHz input
+    // (VCO 800 MHz, /16). Feeds both the PHY (eth_refclk) and the MAC.
+    // ------------------------------------------------------------------
+    logic eth_refclk_int;
+    logic clkfb_eth, locked_eth;
+    MMCME2_BASE #(
+        .BANDWIDTH          ("OPTIMIZED"),
+        .CLKIN1_PERIOD      (10.000),
+        .CLKFBOUT_MULT_F    (8.000),   // 100 -> 800 MHz VCO
+        .DIVCLK_DIVIDE      (1),
+        .CLKOUT0_DIVIDE_F   (16.000),  // -> 50 MHz
+        .CLKFBOUT_PHASE     (0.0)
+    ) pll_eth (
+        .CLKFBOUT   (clkfb_eth),
+        .CLKOUT0    (eth_refclk_int),
+        .CLKOUT1    (),
+        .CLKIN1     (clk100),
+        .CLKFBIN    (clkfb_eth),
+        .RST        (1'b0),
+        .PWRDWN     (1'b0),
+        .LOCKED     (locked_eth)
+    );
+    // clock buffer then forward to the PHY
+    BUFG u_buf_eth_refclk (.I(eth_refclk_int), .O(eth_refclk));
+
+    // ------------------------------------------------------------------
     // SoC
     // ------------------------------------------------------------------
     soc_axi_req_t  ddr_req;
     soc_axi_resp_t ddr_rsp;
     logic          uart_irq, mtip, msip;
     logic [63:0]   mtime;
+    logic          qspi_sclk;     // from the SoC, into STARTUPE2 (CCLK)
 
     generic_soc u_soc (
         .clk_sys_i    (clk_sys),
@@ -106,11 +148,44 @@ module top_n4ddr
         .uart_tx_o    (uart_tx_o),
         .uart_irq_o   (uart_irq),
         .gpio_io      (gpio_io),
+        .qspi_cs_o    (qspi_cs_o),
+        .qspi_sclk_o  (qspi_sclk),
+        .qspi_dq_io   (qspi_dq_io),
+        .eth_ref_clk_i (eth_refclk),
+        .eth_refclk_o  (),
+        .eth_txd_o     (eth_txd),
+        .eth_txen_o    (eth_txen),
+        .eth_rxd_i     (eth_rxd),
+        .eth_crsdv_i   (eth_crsdv),
+        .eth_rst_no    (eth_rstn),
+        .eth_mdc_o     (eth_mdc),
+        .eth_mdio_io   (eth_mdio),
+        .eth_int_n_i   (eth_intn),
         .mtime_o      (mtime),
         .mtip_o       (mtip),
         .msip_o       (msip),
         .dbg_alive_led  (),
         .dbg_banner_led ()
+    );
+
+    // ------------------------------------------------------------------
+    // QSPI flash user path: SCK through STARTUPE2 (the CCLK pin is
+    // dedicated and cannot be driven as user IO); the DQ pins are shared
+    // config pins driven tri-state directly by the SoC (IOBUF inferred).
+    // ------------------------------------------------------------------
+    STARTUPE2 i_startupe2 (
+        .USRCCLKO  (qspi_sclk),   // user CCLK
+        .USRCCLKTS (1'b0),        // three-state off: drive CCLK
+        .USRDONEO  (1'b1),
+        .USRDONETS (1'b1),        // release DONE to its default behavior
+        .CFGCLK    (),
+        .CFGMCLK   (),
+        .EOS       (),
+        .GSR       (),
+        .GTS       (),
+        .KEYCLEARB (1'b1),
+        .PACK      (1'b0),
+        .PREQ      ()
     );
 
     // ------------------------------------------------------------------

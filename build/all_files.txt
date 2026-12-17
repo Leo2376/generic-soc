@@ -492,3 +492,4 @@
 /home/leo/prj/github/generic-soc/rtl/scratch_ram_axi.sv
 /home/leo/prj/github/generic-soc/rtl/uart_axi.sv
 /home/leo/prj/github/generic-soc/rtl/sim/sim_prims.sv
+/home/leo/prj/github/generic-soc/rtl/sim/sim_flash.sv

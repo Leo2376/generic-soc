@@ -28,8 +28,8 @@ module axi_lite_decoder (
     input  logic [9:0][1:0]  rresp_i
 );
 
-    localparam int unsigned NUM_SLAVES = 10;
-    localparam int unsigned ERR_SLAVE  = 9;
+    localparam int unsigned NUM_SLAVES = 11;
+    localparam int unsigned ERR_SLAVE  = 10;
 
     // generic-soc map (see generic_soc_pkg):
     //   0x0010_0000 boot ROM   0x0200_0000 CLINT
@@ -38,20 +38,27 @@ module axi_lite_decoder (
     function automatic int unsigned slave_sel(logic [31:0] addr);
         if (addr[31:16] == 16'h6003) return 4; // slink1 regs
         if (addr[31:16] == 16'h6004) return 5; // slink2 regs
+        if (addr[31:20] == 12'h100) begin
+            // 1 MB bucket shared by UART/QSPI/GPIO/ETH: decode 64 KB windows
+            case (addr[19:16])
+                4'h0:    return 2; // UART     0x1000_0000
+                4'h1:    return 6; // QSPI     0x1001_0000
+                4'h2:    return 3; // GPIO     0x1002_0000
+                4'h4:    return 7; // Ethernet 0x1004_0000
+                default: return ERR_SLAVE;
+            endcase
+        end
         unique case (addr[31:20])
             12'h000: return 0; // boot ROM at 0x0001_0000 (whole 0x000x_xxxx bucket)
             12'h001: return 0; // boot ROM continuation (0x0010_0000 bucket)
             12'h020: return 1; // CLINT
             12'h0C0: return 8; // PLIC (0x0C00_0000)
-            12'h100: return 2; // UART
-            12'h101: return 6; // QSPI flash (0x1001_0000)
-            12'h102: return 3; // GPIO
-            12'h104: return 7; // Ethernet (0x1004_0000)
+            12'h200: return 9; // OC SRAM scratch (0x2000_0000)
             default: return ERR_SLAVE;
         endcase
     endfunction
 
-    logic [2:0] aw_sel, ar_sel;
+    logic [3:0] aw_sel, ar_sel;
     assign aw_sel = slave_sel(awaddr_i);
     assign ar_sel = slave_sel(araddr_i);
 
@@ -63,8 +70,8 @@ module axi_lite_decoder (
 
     logic [31:0] awaddr_q, wdata_q;
     logic [3:0]  wstrb_q;
-    logic [2:0]  wsel_q;
-    logic [2:0]  awsel_q;
+    logic [3:0]  wsel_q;
+    logic [3:0]  awsel_q;
     logic        slave_wr_start;
 
     logic aw_q, w_q;
@@ -91,12 +98,12 @@ module axi_lite_decoder (
 
     always_comb begin
         for (int i = 0; i < NUM_SLAVES; i++) begin
-            awvalid_o[i] = (w_state_q == W_IDLE) && aw_q && (awsel_q == i[2:0]);
+            awvalid_o[i] = (w_state_q == W_IDLE) && aw_q && (awsel_q == i[3:0]);
             awaddr_o[i]  = awaddr_q;
-            wvalid_o[i]  = (w_state_q == W_IDLE) && w_q && (awsel_q == i[2:0]);
+            wvalid_o[i]  = (w_state_q == W_IDLE) && w_q && (awsel_q == i[3:0]);
             wdata_o[i]   = wdata_q;
             wstrb_o[i]   = wstrb_q;
-            bready_o[i]  = (w_state_q == W_RESP) && bready_i && (wsel_q == i[2:0]);
+            bready_o[i]  = (w_state_q == W_RESP) && bready_i && (wsel_q == i[3:0]);
         end
     end
 
@@ -136,15 +143,15 @@ module axi_lite_decoder (
     // -------------------------------------------------------------
     typedef enum logic [1:0] {R_IDLE, R_READ} r_state_t;
     r_state_t r_state_q;
-    logic [2:0] rsel_q;
+    logic [3:0] rsel_q;
 
     assign arready_o = (r_state_q == R_IDLE);
 
     always_comb begin
         for (int i = 0; i < NUM_SLAVES; i++) begin
-            arvalid_o[i] = (r_state_q == R_IDLE) && arvalid_i && (ar_sel == i[2:0]);
+            arvalid_o[i] = (r_state_q == R_IDLE) && arvalid_i && (ar_sel == i[3:0]);
             araddr_o[i]  = araddr_i;
-            rready_o[i]  = (r_state_q == R_READ) && rready_i && (rsel_q == i[2:0]);
+            rready_o[i]  = (r_state_q == R_READ) && rready_i && (rsel_q == i[3:0]);
         end
     end
 
