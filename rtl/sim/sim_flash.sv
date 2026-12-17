@@ -86,17 +86,17 @@ module sim_flash #(
                     end
                 end
                 ST_ADDR: begin
-                    addr_q  <= {addr_q[19:0], dq_io[3:0]};
                     bit_cnt_q <= bit_cnt_q + 6'd1;
                     if (cmd_q == 8'h6B) begin
-                        // 24 bits = 6 quad cycles
+                        // quad: 4 bits per SCK, 24 bits = 6 quad cycles
+                        addr_q  <= {addr_q[19:0], dq_io[3:0]};
                         if (bit_cnt_q == 6'd5) begin
                             bit_cnt_q <= '0;
                             st_q <= ST_DUMMY;
                         end
                     end else begin
-                        // 24 bits x1
-                        addr_q[0] <= dq_io[0];
+                        // x1: 24 bits, one per SCK, MSB first
+                        addr_q  <= {addr_q[22:0], dq_io[0]};
                         if (bit_cnt_q == 6'd23) begin
                             bit_cnt_q <= '0;
                             st_q <= ST_DATA;

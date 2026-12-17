@@ -48,8 +48,9 @@ module qspi_axi #(
     output logic                       rvalid_o,
 
     // flash pins
-    output logic                       qspi_cs_o,     // to FCS_B pin (active low)
+    inout  wire                        qspi_cs_o,     // to FCS_B pin (active low); HiZ when idle
     output logic                       qspi_sclk_o,   // to STARTUPE2 USRCCLKO
+    output logic                       qspi_busy_o,   // high while a sequence runs
     inout  wire  [3:0]                 qspi_dq_io,    // DQ[3:0] package pins
     output logic                       irq_o          // sequence done (pulse)
 );
@@ -72,7 +73,7 @@ module qspi_axi #(
     logic [31:0] rx_shift_q;      // RX bit/nibble shift (streaming)
     logic [31:0] rx_hold_q;       // completed word, held for the CPU read
     logic [7:0]  rx_byte_q;       // byte being assembled from bits/nibbles
-    logic [2:0]  bit_cnt_q;       // bits/nibbles within the current field
+    logic [4:0]  bit_cnt_q;       // bits/nibbles within the current field
     logic [1:0]  byte_cnt_q;      // bytes accumulated in the current word
     logic        rx_avail_q;      // a full word sits in rx_hold_q
     logic        rx_stall;        // freeze SCK while the CPU has not read
@@ -117,6 +118,7 @@ module qspi_axi #(
         end
     end
     assign qspi_sclk_o = sck_q;
+    assign qspi_busy_o = busy_q;
 
     // TX pin drive: data changes while SCK is low (i.e. on sck fall or at
     // phase start), flash samples on SCK rising edge.
@@ -167,9 +169,9 @@ module qspi_axi #(
 
                 S_CMD: if (sck_rise) begin
                     tx_shift_q <= {tx_shift_q[30:0], 1'b0}; // keep shifting (harmless)
-                    bit_cnt_q  <= bit_cnt_q + 3'd1;
-                    if (bit_cnt_q == 3'd7) begin
-                        bit_cnt_q <= 3'd0;
+                    bit_cnt_q  <= bit_cnt_q + 5'd1;
+                    if (bit_cnt_q == 5'd7) begin
+                        bit_cnt_q <= 5'd0;
                         state_q   <= S_ADDR;
                     end
                 end
@@ -178,29 +180,30 @@ module qspi_axi #(
                     // shift 4 bits per SCK in quad, 1 bit per SCK in x1
                     if (quad_q) begin
                         tx_shift_q <= {tx_shift_q[27:0], 4'b0000};
-                        if (bit_cnt_q == 3'd5) begin
-                            bit_cnt_q  <= 3'd0;
+                        if (bit_cnt_q == 5'd5) begin
+                            bit_cnt_q  <= 5'd0;
                             state_q    <= S_DUMMY;
                         end else begin
-                            bit_cnt_q  <= bit_cnt_q + 3'd1;
+                            bit_cnt_q  <= bit_cnt_q + 5'd1;
                         end
                     end else begin
+                        // full 24-bit address (3 bytes), one bit per SCK
                         tx_shift_q <= {tx_shift_q[30:0], 1'b0};
-                        if (bit_cnt_q == 3'd7) begin
-                            bit_cnt_q  <= 3'd0;
+                        if (bit_cnt_q == 5'd23) begin
+                            bit_cnt_q  <= 5'd0;
                             state_q    <= S_DATA;
                         end else begin
-                            bit_cnt_q  <= bit_cnt_q + 3'd1;
+                            bit_cnt_q  <= bit_cnt_q + 5'd1;
                         end
                     end
                 end
 
                 S_DUMMY: if (sck_rise) begin
-                    if (bit_cnt_q == 3'd7) begin
-                        bit_cnt_q <= 3'd0;
+                    if (bit_cnt_q == 5'd7) begin
+                        bit_cnt_q <= 5'd0;
                         state_q   <= S_DATA;
                     end else begin
-                        bit_cnt_q <= bit_cnt_q + 3'd1;
+                        bit_cnt_q <= bit_cnt_q + 5'd1;
                     end
                 end
 
@@ -267,12 +270,15 @@ module qspi_axi #(
             case (state_q)
                 S_CMD: begin
                     // instruction byte always goes out on DQ0 (x1), even in
-                    // quad mode -- only address/data phase uses DQ[3:0]
-                    dq_oe_q  <= 4'b1111;
+                    // quad mode -- only address/data phase uses DQ[3:0].
+                    // DQ1..3 must stay HiZ: on the real flash they are
+                    // WP#/HOLD# -- driving them low with CS# low puts the
+                    // device in HOLD and corrupts the transfer.
+                    dq_oe_q  <= 4'b0001;
                     dq_out_q <= {3'b000, tx_shift_q[31]};
                 end
                 S_ADDR: begin
-                    dq_oe_q  <= 4'b1111;
+                    dq_oe_q  <= quad_q ? 4'b1111 : 4'b0001;
                     if (quad_q) dq_out_q <= tx_shift_q[31:28];
                     else        dq_out_q <= {3'b000, tx_shift_q[31]};
                 end
@@ -289,18 +295,17 @@ module qspi_axi #(
         end
     end
 
-    // CS + completion pulse
+    // CS: driven low only while a sequence runs; HiZ when idle so that
+    // JTAG flash programming / FPGA config are not fought by user logic.
     logic done_pulse_q;
     always_ff @(posedge clk_i or negedge rst_ni) begin
-        if (!rst_ni) begin
-            qspi_cs_o     <= 1'b1;
-            done_pulse_q  <= 1'b0;
-        end else begin
-            qspi_cs_o    <= ~busy_q;
+        if (!rst_ni)
+            done_pulse_q <= 1'b0;
+        else
             done_pulse_q <= (state_q == S_DATA) && sck_rise &&
                             (xfer_q + 32'd1 >= len_q);
-        end
     end
+    assign qspi_cs_o = busy_q ? 1'b0 : 1'bz;
     assign irq_o = done_pulse_q;
 
     // ---------------------------------------------------------------------

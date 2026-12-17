@@ -73,7 +73,9 @@ qspi_read:
     li      t2, 0x10010000          /* QSPI base */
     sw      a1, 0x04(t2)            /* ADDR */
     sw      a2, 0x08(t2)            /* LEN */
-    li      t1, 0x300               /* QUAD_EN(8) | START(9) */
+    li      t1, 0x300               /* START(9)+QUAD_EN; quad
+     * (0x6B) would need the flash QE bit which the programming flow does
+     * not guarantee. 4 MB @ 4.2 MHz SCK x1 is ~8 s, fine for boot. */
     sw      t1, 0x00(t2)            /* CTRL */
     mv      t3, a0                  /* dst cursor */
     mv      t4, a2                  /* remaining */
@@ -136,8 +138,26 @@ no_initrd:
 
     j       trampoline
 
+    la      a0, booting
+    jal     puts
+
 hdr_fail:
     la      a0, hdr_bad
+    jal     puts
+    /* print what we actually read: distinguishes a blank (ffffffff)
+     * / dead flash from a wrong-but-real read */
+    li      t0, 0x20001000
+    lw      a1, 0(t0)
+    jal     hexpw
+    li      a1, ' '
+    jal     putc
+    lw      a1, 4(t0)
+    jal     hexpw
+    li      a1, ' '
+    jal     putc
+    lw      a1, 8(t0)
+    jal     hexpw
+    la      a0, nl_str
     jal     puts
     j       hang
 
@@ -351,6 +371,25 @@ putc:                                /* a1 = char */
     sb      a1, 0x00(t2)            /* THR */
     ret
 
+hexpw:                               /* a1 = word; prints 8 hex digits */
+    mv      s3, a1                   /* keep the word (a1 doubles as the
+                                        char argument to putc) */
+    mv      t4, ra
+    li      t5, 8
+    li      t6, 28
+1:  srl     a0, s3, t6
+    andi    a0, a0, 0xf
+    li      t2, 10
+    blt     a0, t2, 2f
+    addi    a0, a0, 'a'-10-'0'
+2:  addi    a0, a0, '0'
+    mv      a1, a0                  /* putc takes the char in a1 */
+    jal     ra, putc
+    addi    t6, t6, -4
+    addi    t5, t5, -1
+    bnez    t5, 1b
+    jr      t4
+
     .section .rodata
 banner:
     .ascii "generic-soc boot ROM loader\n\0"
@@ -362,6 +401,8 @@ booting:
     .ascii "booting linux from qspi...\n\0"
 hdr_bad:
     .ascii "flash header: bad magic\n\0"
+nl_str:
+    .ascii "\n\0"
 
     .section .dtb,"a",@progbits
     .incbin "n4ddr.dtb"

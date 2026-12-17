@@ -181,6 +181,26 @@ module tb_generic_soc;
         end
     end
 
+    // TEMP: decode the actual TX line (over UART_TXDBG=1 builds only)
+`ifdef UART_TXDBG
+    task automatic tx_decode;
+        logic [7:0] b;
+        forever begin
+            @(negedge uart_tx);
+            #(TckSys * UartCyc / 2);
+            if (uart_tx != 1'b0) continue;
+            for (int i = 0; i < 8; i++) begin
+                #(TckSys * UartCyc);
+                b[i] = uart_tx;
+            end
+            #(TckSys * UartCyc);
+            $display("[TXLINE] %c", b);
+        end
+    endtask
+    initial begin tx_decode(); end
+`endif
+
+
     // success banner: report, keep simulating so the DDR smoke test runs
     initial begin
         wait (dbg_banner === 1'b1);
