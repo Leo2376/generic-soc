@@ -10,7 +10,7 @@ module tb_generic_soc;
     localparam time TckLink2 = 21.6ns;   // remote die clock (independent phase)
     localparam int  UartCyc  = 289;      // 33.33 MHz / 115200
     localparam time TckRef   = 20ns;     // 50 MHz RMII reference
-    localparam time Timeout  = 20ms;
+    localparam time Timeout  = 64'd15000000000; // 15 s: enough for a full (sim-accelerated) Linux boot
 
     logic clk_sys = 1'b0;
     logic clk_link2 = 1'b0;
@@ -43,7 +43,7 @@ module tb_generic_soc;
     logic mtip, msip;
     logic dbg_alive, dbg_banner;
 
-    generic_soc dut (
+    generic_soc #(.QspiSckDiv(2)) dut (
         .clk_sys_i    (clk_sys),
         .rst_sys_ni   (rst_n),
         .clk_link2_i  (clk_link2),

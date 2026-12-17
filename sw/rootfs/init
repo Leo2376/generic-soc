@@ -1,0 +1,11 @@
+#!/bin/sh
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+echo
+echo "generic-soc userspace: busybox $(busybox | head -1 | awk '{print $2}')"
+# bring up the ethernet MAC
+ip link set lo up 2>/dev/null
+ip link set eth0 up 2>/dev/null && echo "eth0: up"
+udhcpc -i eth0 -n -q 2>/dev/null &
+exec setsid cttyhack sh

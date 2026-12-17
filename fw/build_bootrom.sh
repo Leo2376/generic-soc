@@ -6,8 +6,10 @@ FW="$ROOT/fw"
 CROSS="${CROSS:-riscv64-unknown-elf-}"
 
 # device tree (embedded into the ROM via .incbin)
+# override with DTS=... (e.g. sw/n4ddr-sim.dts for the verilator build)
+DTS="${DTS:-$ROOT/sw/n4ddr.dts}"
 if command -v dtc >/dev/null; then
-    dtc -I dts -O dtb -o "$FW/n4ddr.dtb" "$ROOT/sw/n4ddr.dts"
+    dtc -I dts -O dtb -o "$FW/n4ddr.dtb" "$DTS"
 fi
 
 "${CROSS}gcc" -march=rv64imac_zicsr_zifencei -mabi=lp64 -nostdlib -nostartfiles \

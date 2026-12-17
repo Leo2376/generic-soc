@@ -27,6 +27,11 @@
 module generic_soc
     import generic_soc_pkg::*;
     import slink_reg_pkg::*; // NumChannels=4, NumLanes=8, EnDdr=1
+#(
+    // clk_sys ticks per QSPI SCK phase (4 -> SCK = clk_sys/8);
+    // sim builds may lower it to speed up long flash copies
+    parameter int unsigned QspiSckDiv = 4
+)
 (
     input  logic        clk_sys_i,
     input  logic        rst_sys_ni,
@@ -588,7 +593,7 @@ module generic_soc
 
     // ---- slave 6: QSPI config flash controller ----
     logic qspi_irq;
-    qspi_axi u_qspi (
+    qspi_axi #(.SCK_DIV(QspiSckDiv)) u_qspi (
         .clk_i    (clk_sys_i),
         .rst_ni   (rst_sys_ni),
         .awaddr_i (p_awaddr[6]), .awvalid_i (p_awvalid[6]), .awready_o (p_awready[6]),

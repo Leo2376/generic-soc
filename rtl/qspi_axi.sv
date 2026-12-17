@@ -21,7 +21,10 @@
 // -----------------------------------------------------------------------------
 module qspi_axi #(
     parameter int unsigned AXI_ADDR_WIDTH = 32,
-    parameter int unsigned AXI_DATA_WIDTH = 32
+    parameter int unsigned AXI_DATA_WIDTH = 32,
+    // clk_sys ticks per SCK phase (4 -> SCK = clk_sys/8). Sim builds may
+    // lower it to speed up long flash copies; FPGA keeps the default.
+    parameter int unsigned SCK_DIV = 4
 ) (
     input  logic                       clk_i,
     input  logic                       rst_ni,
@@ -89,7 +92,10 @@ module qspi_axi #(
     // rising edge (tick where SCK goes 0->1).
     logic [2:0] div_q;
     logic       div_end;
-    assign div_end = (div_q == 3'd3);
+    // div_end: last tick of a phase (SCK_DIV=4 -> div_q == 3)
+    logic [2:0] div_last;
+    assign div_last = 3'(SCK_DIV - 1);
+    assign div_end = (div_q == div_last);
     logic sck_q;
     logic sck_rise;               // rising edge of SCK occurs now
     assign sck_rise = busy_q && div_end && !sck_q;

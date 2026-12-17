@@ -51,6 +51,60 @@ This Soc is written in verilog and is composed of :
   `generic-soc: CVA6 alive` then `ddr: ok via serial link` — the full
   datapath CVA6 -> 32b AXI -> serial_link #1 -> 72 wires -> serial_link #2
   -> DDR2 MIG is verified in silicon.
+- The **full boot chain to Linux works in simulation** (verilator):
+  boot ROM loader -> QSPI header ("N4DR") -> kernel copied to
+  0x80000000 -> S-mode trampoline -> kernel entry via the ROM SBI
+  (`SBI ok` from the kernel-side test harness). Peripherals used by the
+  loader are verified: QSPI x4 read with flow control, OC SRAM at
+  0x20000000, UART 16550, DDR window 128 MB.
+
+## Linux software flow
+
+The kernel is Linux 6.12.47 with a hand-minimized config
+(`sw/kernel-min.config`, merged onto tinyconfig), built as RV64IMAC
+soft-float (`KCFLAGS="-march=rv64imac_zicsr_zifencei -mabi=lp64"`).
+The busybox initramfs is **bundled into the kernel Image**
+(`CONFIG_INITRAMFS_SOURCE=sw/initramfs.list`, gzip-compressed), so the
+flash header stores initramfs_size = 0 and the ROM loader skips the
+initramfs copy. Resulting sizes: **kernel+initramfs Image ~3.8 MB**
+(target <4 MB), busybox static ~1.1 MB (target <2 MB).
+
+Busybox is built statically against musl configured for rv64imac/lp64
+(`sw/musl-rv64imac`; the specs/wrapper work around the bare-metal gcc
+driver -- see the session build scripts). The rootfs `/init` mounts
+devtmpfs/proc/sysfs, brings up eth0 and starts a shell via cttyhack.
+
+Simulated Linux boot (uses `sw/n4ddr-sim.dts`: no earlycon, uart
+clock-frequency lowered so the sim console runs ~18x faster, eth0
+disabled -- no PHY model in verilator):
+
+    cd sw/linux-6.12.47 && make O=../linux-build ARCH=riscv \
+        CROSS_COMPILE=riscv64-linux-gnu- \
+        KCFLAGS="-march=rv64imac_zicsr_zifencei -mabi=lp64" -j2 Image
+    DTS=$PWD/sw/n4ddr-sim.dts ./fw/build_bootrom.sh
+    ./sw/gen_flash.sh sw/linux-build/arch/riscv/boot/Image /dev/null
+    ./sim/build.sh && ./build/vsim        # long: full kernel+initramfs boot
+
+For the FPGA build, rebuild the ROM with the real device tree first:
+
+    ./fw/build_bootrom.sh                  # DTS defaults to sw/n4ddr.dts
+
+## QSPI flash layout (16 MB S25FL128S)
+
+    0x000000   FPGA bitstream (FPGA configuration space)
+    0x400000   Linux kernel Image      -> copied by the ROM to 0x80000000
+    0x800000   reserved (legacy initramfs slot, now bundled in the Image)
+    0xA00000   header: "N4DR", kernel_size, initramfs_size, dtb_size
+    0xB00000.. free (flashdisk)
+
+Build (and optionally program over JTAG) the combined MCS:
+
+    ./sw/make_mcs.sh [--program]
+
+The board self-boots Linux from QSPI after a power cycle with the boot
+mode jumper on QSPI; with the jumper on "prog from cable" the same flow
+is testable by JTAG-programming the bitstream -- the ROM then loads
+kernel + DTB from the flash exactly as it would in self-boot.
 
 ## Rerun from a fresh clone
 

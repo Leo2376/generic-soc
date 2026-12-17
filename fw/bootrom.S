@@ -170,7 +170,17 @@ trampoline:
     /* enter S-mode: mstatus.MPP[12:11] = 01 */
     li      t0, 0x800
     csrs    mstatus, t0
+    /* kernel entry: 0x80000000, or +2 MB when the standard Linux Image
+     * header magic ("RISCV\0\0\0" at offset 0x38) is present */
     li      t0, 0x80000000
+    lw      t1, 0x38(t0)
+    li      t2, 0x43534952          /* "RISC" */
+    bne     t1, t2, 1f
+    lw      t1, 0x3c(t0)
+    li      t2, 0x00000056          /* "V\0\0\0" */
+    bne     t1, t2, 1f
+    li      t0, 0x80200000
+1:
     csrw    mepc, t0                /* kernel entry */
     li      a0, 0                   /* hartid */
     li      a1, 0x82200000          /* DTB */
