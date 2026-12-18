@@ -81,7 +81,7 @@ module tb_generic_soc;
 `ifndef FLASH_HEX_FILE
 `define FLASH_HEX_FILE "flash.hex"
 `endif
-    sim_flash #(.NUM_WORDS(1 << 22)) u_flash_model (
+    sim_flash #(.NUM_WORDS(1 << 22), .QU_EN(1'b1)) u_flash_model (
         .clk_i  (clk_sys),
         .cs_ni  (qspi_cs),
         .sck_i  (qspi_sclk),
@@ -113,6 +113,28 @@ module tb_generic_soc;
                  memw[0], memw[1], memw[2], memw[3], memw[4], memw[5], memw[6], memw[7]);
         $display("[TB] last AR per-slave valid: %b", p_arv_s);
         $finish;
+    end
+
+    // ---- progress heartbeat: sim time, DDR write count, kernel copy ----
+    // markers (first/last word of the Image copy at 0x80200000..+0x3C2A00)
+    longint unsigned hb_cnt = 0;
+    always @(posedge clk_sys) begin
+        if (rst_n) begin
+            hb_cnt++;
+            if (hb_cnt % 32'd500000 == 0)
+                $display("[HB] t=%0t ddr_w=%0d kfirst=%h klast=%h",
+                         $time, ddr_w_cnt, memw[32'h200000],
+                         memw[(32'h200000 + (32'h3C2A00 >> 2))]);
+        end
+    end
+
+    // TEMP: trace QSPI transfer starts (CTRL register writes) -- shows each
+    // qspi_read call (addr/len) and whether the copy is advancing at all
+    always @(posedge clk_sys) begin
+        if (rst_n && dut.u_qspi.start_pulse)
+            $display("[QSPI] start ctrl=%h addr=%h len=%h @%0t",
+                     dut.u_qspi.ctrl_q, dut.u_qspi.addr_q_reg,
+                     dut.u_qspi.len_q_reg, $time);
     end
 
     // watch for the GPIO pattern the boot stub writes (0xAA)

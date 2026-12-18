@@ -8,17 +8,29 @@ CROSS="${CROSS:-riscv64-unknown-elf-}"
 # device tree (embedded into the ROM via .incbin)
 # override with DTS=... (e.g. sw/n4ddr-sim.dts for the verilator build)
 DTS="${DTS:-$ROOT/sw/n4ddr.dts}"
+# GENERIC_SOC_SIM_QUAD=1 -> sim-only ROM: quad fast-read (0x6B) for the
+# verilator run (TB flash model QU_EN=1). Real flash keeps x1 (QU bit 0).
+EXTRA_DEFS=""
+if [ "${GENERIC_SOC_SIM_QUAD:-0}" = "1" ]; then
+    EXTRA_DEFS="-DGENERIC_SOC_SIM_QUAD"
+fi
 if command -v dtc >/dev/null; then
     dtc -I dts -O dtb -o "$FW/n4ddr.dtb" "$DTS"
 fi
 
 "${CROSS}gcc" -march=rv64imac_zicsr_zifencei -mabi=lp64 -nostdlib -nostartfiles \
-    -I "$FW" \
+    -I "$FW" $EXTRA_DEFS \
     -T "$FW/bootrom.ld" -o "$FW/bootrom.elf" "$FW/bootrom.S"
 "${CROSS}objcopy" -O binary "$FW/bootrom.elf" "$FW/bootrom.bin"
 
 # binary -> verilog hex (one 32-bit word per line, little endian, padded)
-python3 - "$FW/bootrom.bin" "$FW/rom.hex" <<'EOF'
+# GENERIC_SOC_SIM_QUAD=1 writes fw/rom_sim.hex (sim-only quad variant) and
+# leaves fw/rom.hex (the x1 hardware ROM) untouched.
+OUT="$FW/rom.hex"
+if [ "${GENERIC_SOC_SIM_QUAD:-0}" = "1" ]; then
+    OUT="$FW/rom_sim.hex"
+fi
+python3 - "$FW/bootrom.bin" "$OUT" <<'EOF'
 import sys
 data = open(sys.argv[1], 'rb').read()
 # pad to 4-byte multiple
@@ -29,4 +41,4 @@ with open(sys.argv[2], 'w') as f:
         w = int.from_bytes(data[i:i+4], 'little')
         f.write(f'{w:08x}\n')
 EOF
-echo "wrote $FW/rom.hex ($(wc -l < "$FW/rom.hex") words)"
+echo "wrote $OUT ($(wc -l < "$OUT") words)"

@@ -94,6 +94,12 @@ qspi_read:
      * QU=0 DQ3 is HOLD#, so a quad (0x6B) transfer asserts HOLD# in the
      * address phase and the device stops responding. 4 MB @ 4.2 MHz SCK
      * x1 is ~8 s, fine for boot. */
+#ifdef GENERIC_SOC_SIM_QUAD
+    /* sim-only: the TB flash model runs with QU_EN=1, so the quad fast
+     * read (0x6B, ctrl_q[8]=1 -> CTRL=0x300) is valid and 4x faster --
+     * the 4 MB kernel copy would take hours at x1 in verilator. */
+    li      t1, 0x300
+#endif
     sw      t1, 0x00(t2)            /* CTRL */
     mv      t3, a0                  /* dst cursor */
     mv      t4, a2                  /* remaining */
