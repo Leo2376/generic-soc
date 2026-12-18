@@ -105,14 +105,19 @@ qr_wait:
     sw      t6, 0(t3)
     addi    t3, t3, 4
     addi    t4, t4, -4
-    /* progress marker: one '.' per 4 KB copied (t3 - a0 = done bytes) */
+    /* progress marker: one '.' per 4 KB copied (t3 - a0 = done bytes).
+     * putc clobbers t2/t3, so save them around the call. */
     sub     t6, t3, a0
     li      t5, 0xFFF
     and     t5, t5, t6              /* (t3-a0) % 4096 == 0 ? */
     bnez    t5, 5f
-    li      a1, '.'                 /* putc('.') without clobbering t3/t4 */
+    li      a1, '.'
     mv      t5, ra
+    sw      t2, -4(sp)
+    sw      t3, -8(sp)
     jal     ra, putc
+    lw      t2, -4(sp)
+    lw      t3, -8(sp)
     mv      ra, t5
 5:
     bgtz    t4, qr_wait
