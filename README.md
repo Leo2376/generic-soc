@@ -52,10 +52,11 @@ This Soc is written in verilog and is composed of :
   datapath CVA6 -> 32b AXI -> serial_link #1 -> 72 wires -> serial_link #2
   -> DDR2 MIG is verified in silicon.
 - The **full boot chain to Linux works in simulation** (verilator):
-  boot ROM loader -> QSPI header ("N4DR") -> kernel copied to
-  0x80000000 -> S-mode trampoline -> kernel entry via the ROM SBI
+  boot ROM loader -> QSPI header ("N4DR") -> kernel Image copied to
+  0x80200000 (RAM base + text_offset from the Image header; entry at the
+  Image start) -> S-mode trampoline -> kernel entry via the ROM SBI
   (`SBI ok` from the kernel-side test harness). Peripherals used by the
-  loader are verified: QSPI x4 read with flow control, OC SRAM at
+  loader are verified: QSPI read with flow control, OC SRAM at
   0x20000000, UART 16550, DDR window 128 MB.
 
 ## Linux software flow
@@ -92,19 +93,38 @@ For the FPGA build, rebuild the ROM with the real device tree first:
 ## QSPI flash layout (16 MB S25FL128S)
 
     0x000000   FPGA bitstream (FPGA configuration space)
-    0x400000   Linux kernel Image      -> copied by the ROM to 0x80000000
+    0x400000   Linux kernel Image      -> copied by the ROM to 0x80200000
     0x800000   reserved (legacy initramfs slot, now bundled in the Image)
     0xA00000   header: "N4DR", kernel_size, initramfs_size, dtb_size
     0xB00000.. free (flashdisk)
 
-Build (and optionally program over JTAG) the combined MCS:
+The ROM reads the flash in SPI x1 (command 0x03): the S25FL128S leaves
+its CR1 QU bit clear, so a quad (0x6B) transfer asserts DQ3 = HOLD# in
+the address phase and the device stops responding. ~4 MB at the ~4 MHz
+SCK x1 takes ~8 s.
 
-    ./sw/make_mcs.sh [--program]
+Program the flash with openFPGALoader (Vivado's program_hw_cfgmem is
+unreliable on this setup -- reads back CDCDCDCD):
 
-The board self-boots Linux from QSPI after a power cycle with the boot
-mode jumper on QSPI; with the jumper on "prog from cable" the same flow
-is testable by JTAG-programming the bitstream -- the ROM then loads
-kernel + DTB from the flash exactly as it would in self-boot.
+    pkill -9 -x cat; pkill -9 hw_server; pkill -9 cs_server
+    openFPGALoader -c digilent --fpga-part xc7a100tcsg324 -f <file>
+
+(-c digilent is required; without it libusb reports "no device
+found".) The file may be a .bit (bitstream area only, rest of the
+flash keeps its content) or a combined .mcs from make_mcs.sh.
+
+Watch the console on /dev/ttyUSB1 at 115200 (the FPGA UART is wired
+to the second USB-serial port):
+
+    stdbuf -o0 cat /dev/ttyUSB1 > /tmp/uart_cap.txt
+
+Kill stale cat processes first: multiple concurrent readers of the
+tty split bytes between them.
+
+The board self-boots Linux from QSPI after a power cycle or the
+PROG button with the mode jumper on QSPI. With the jumper on JTAG,
+program the bitstream over JTAG (fpga/program.tcl) -- the ROM then
+loads kernel + DTB from the flash exactly as it would in self-boot.
 
 ## Rerun from a fresh clone
 
