@@ -100,7 +100,9 @@ module sim_flash #(
                         if (bit_cnt_q == 6'd23) begin
                             bit_cnt_q <= '0;
                             st_q <= ST_DATA;
-                            data_shift <= flash_read_byte(addr_q);
+                            // completed address (addr_q above is still the
+                            // old value in this edge)
+                            data_shift <= flash_read_byte({addr_q[22:0], dq_io[0]});
                         end
                     end
                 end
@@ -114,7 +116,10 @@ module sim_flash #(
                         lo_nib     <= 1'b0;
                     end
                 end
-                ST_DATA: ; // data driven on the SCK falling edge below
+                ST_DATA: begin
+                    if (bit_cnt_q == 6'd0)
+                        $display("[FLASH] data phase cmd=%h addr=%h first=%h", cmd_q, addr_q, flash_read_byte(addr_q));
+                end // data driven on the SCK falling edge below
                 default: st_q <= ST_CMD;
             endcase
         end

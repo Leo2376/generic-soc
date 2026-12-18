@@ -136,8 +136,9 @@ Program the board and watch the console:
     stty -F /dev/ttyUSB0 115200 raw -echo && cat /dev/ttyUSB0
 
 Note: Vivado's hw_server detaches the FTDI UART channel while programming;
-a USBDEVFS_RESET ioctl brings /dev/ttyUSB0 back without replugging (see the
-usbreset helper in the session notes, or unplug/replug the USB cable).
+a USBDEVFS_RESET ioctl brings /dev/ttyUSB0 back without replugging
+(`usbreset /dev/bus/usb/.../...` — find the bus/device with `lsusb`), or
+unplug/replug the USB cable.
 
 Submodule patches (kept as files in patches/, applied by scripts/setup.sh,
 idempotent):

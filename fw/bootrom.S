@@ -211,7 +211,11 @@ hang:
     j       hang
 
 /* SBI: M-mode trap handler (mtvec, direct mode).
- * Saves/restores t0-t6, a0, a1 to the OC SRAM scratch area. */
+ * Saves/restores t0-t6, a0, a1 to the OC SRAM scratch area.
+ * MUST stay 4-byte aligned: mtvec[1:0] is the trap mode -- an unaligned
+ * address makes it nonzero (e.g. 2 = vectored), and the vectored base
+ * then points at an arbitrary word of the ROM. */
+    .align 2
 sbi_handler:
     /* save the caller's t0 first: csrr t0, mepc would clobber it */
     li      t6, 0x20001100

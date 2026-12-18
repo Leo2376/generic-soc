@@ -14,3 +14,13 @@ trace_*.dasm
 fw/bootrom.elf
 fw/bootrom.bin
 fw/n4ddr.dtb
+
+# verilator sim artifacts
+build/
+# regenerating sources (built by scripts)
+sw/busybox-1.36.1/
+sw/busybox-build/
+sw/linux-6.12.47/
+sw/kernel-headers/
+sw/flash.hex
+sw/test_kernel.bin

@@ -48,7 +48,7 @@ module qspi_axi #(
     output logic                       rvalid_o,
 
     // flash pins
-    inout  wire                        qspi_cs_o,     // to FCS_B pin (active low); HiZ when idle
+    output logic                       qspi_cs_o,     // to FCS_B pin (active low); idle high
     output logic                       qspi_sclk_o,   // to STARTUPE2 USRCCLKO
     output logic                       qspi_busy_o,   // high while a sequence runs
     inout  wire  [3:0]                 qspi_dq_io,    // DQ[3:0] package pins
@@ -100,6 +100,8 @@ module qspi_axi #(
     logic sck_q;
     logic sck_rise;               // rising edge of SCK occurs now
     assign sck_rise = busy_q && div_end && !sck_q;
+    logic sck_fall;               // falling edge of SCK occurs now
+    assign sck_fall = busy_q && div_end && sck_q;
 
     always_ff @(posedge clk_i or negedge rst_ni) begin
         if (!rst_ni) begin
@@ -167,34 +169,57 @@ module qspi_axi #(
                     end
                 end
 
-                S_CMD: if (sck_rise) begin
-                    tx_shift_q <= {tx_shift_q[30:0], 1'b0}; // keep shifting (harmless)
-                    bit_cnt_q  <= bit_cnt_q + 5'd1;
-                    if (bit_cnt_q == 5'd7) begin
-                        bit_cnt_q <= 5'd0;
-                        state_q   <= S_ADDR;
+                // TX bits are driven on the SCK FALLING edge so that the
+                // data is stable a full half period before the rising edge
+                // the flash samples on. The CCLK pin is reached through the
+                // STARTUPE2 (long route, ~20-30 ns skew vs the DQ IOBs):
+                // driving on the rise itself let the flash latch stale bits.
+                // Bit counting / state transitions stay on the rises (the
+                // sampled bits).
+                S_CMD: begin
+                    if (sck_rise) begin
+                        bit_cnt_q  <= bit_cnt_q + 5'd1;
+                        if (bit_cnt_q == 5'd7) begin
+                            bit_cnt_q <= 5'd0;
+                            state_q   <= S_ADDR;
+                        end
                     end
+                    if (sck_fall)
+                        tx_shift_q <= {tx_shift_q[30:0], 1'b0};
                 end
 
-                S_ADDR: if (sck_rise) begin
-                    // shift 4 bits per SCK in quad, 1 bit per SCK in x1
-                    if (quad_q) begin
-                        tx_shift_q <= {tx_shift_q[27:0], 4'b0000};
-                        if (bit_cnt_q == 5'd5) begin
-                            bit_cnt_q  <= 5'd0;
-                            state_q    <= S_DUMMY;
+                S_ADDR: begin
+                    if (sck_rise) begin
+                        // one command/address bit per rise (x1), 4 per rise
+                        // (quad); the field is complete when the last bit
+                        // has been sampled
+                        if (quad_q) begin
+                            if (bit_cnt_q == 5'd5) begin
+                                bit_cnt_q <= 5'd0;
+                                state_q   <= S_DUMMY;
+                            end else begin
+                                bit_cnt_q <= bit_cnt_q + 5'd1;
+                            end
                         end else begin
-                            bit_cnt_q  <= bit_cnt_q + 5'd1;
+                            // full 24-bit address (3 bytes), one bit per SCK
+                            if (bit_cnt_q == 5'd23) begin
+                                bit_cnt_q <= 5'd0;
+                                state_q   <= S_DATA;
+                            end else begin
+                                bit_cnt_q <= bit_cnt_q + 5'd1;
+                            end
                         end
-                    end else begin
-                        // full 24-bit address (3 bytes), one bit per SCK
-                        tx_shift_q <= {tx_shift_q[30:0], 1'b0};
-                        if (bit_cnt_q == 5'd23) begin
-                            bit_cnt_q  <= 5'd0;
-                            state_q    <= S_DATA;
-                        end else begin
-                            bit_cnt_q  <= bit_cnt_q + 5'd1;
-                        end
+                    end
+                    if (sck_fall) begin
+                        // shift out the next bit(s) for the following rise.
+                        // The first S_ADDR fall only shifts 1 bit: S_CMD
+                        // shifted 7 bits (bit0 is present without a prior
+                        // shift), and the quad 4-bit shift needs the field
+                        // back on a nibble boundary (7+1 = 8).
+                        if (bit_cnt_q == 5'd0 || !quad_q)
+                            tx_shift_q <= {tx_shift_q[30:0], 1'b0};
+                        else
+                            tx_shift_q <= {tx_shift_q[27:0], 4'b0000};
                     end
                 end
 
@@ -305,7 +330,12 @@ module qspi_axi #(
             done_pulse_q <= (state_q == S_DATA) && sck_rise &&
                             (xfer_q + 32'd1 >= len_q);
     end
-    assign qspi_cs_o = busy_q ? 1'b0 : 1'bz;
+    // CS is a push-pull output: low for the whole transfer, high when
+    // idle. (JTAG flash programming via openFPGALoader temporarily
+    // replaces the fabric with its spiOverJtag design, so there is no
+    // competing user logic; a HiZ CS would float and leave the flash CS
+    // undefined.)
+    assign qspi_cs_o = ~busy_q;
     assign irq_o = done_pulse_q;
 
     // ---------------------------------------------------------------------

@@ -32,31 +32,34 @@ open(sys.argv[2], 'wb').write(struct.pack('<IIII', 0x4E344452, ksize, 0, 0))
 print(f'header: magic N4DR, kernel {ksize} B, initramfs 0 B')
 EOF
 
-"$VIVADO" -mode batch -nojournal -notrace -source /dev/stdin <<EOF > "$ROOT/fpga/build/mcs.log" 2>&1
-write_cfgmem -format mcs -size 16 -interface SPIx4 \
-    -loadbit  {up 0x000000 "$BIT"} \
-    -loaddata {up 0x400000 "$KERNEL" binary up 0xA00000 "$ROOT/fpga/build/header.bin" binary} \
+cat > "$ROOT/fpga/build/gen_mcs.tcl" <<EOF
+write_cfgmem -format mcs -size 16 -interface SPIx1 \\
+    -loadbit  {up 0x000000 "$BIT"} \\
+    -loaddata {up 0x400000 "$KERNEL" up 0xA00000 "$ROOT/fpga/build/header.bin"} \\
     -force -file "$OUT"
 exit 0
 EOF
+"$VIVADO" -mode batch -nojournal -notrace -source "$ROOT/fpga/build/gen_mcs.tcl" \
+    > "$ROOT/fpga/build/mcs.log" 2>&1
 grep -q 'Writing' "$ROOT/fpga/build/mcs.log" || { tail -5 "$ROOT/fpga/build/mcs.log"; exit 1; }
 echo "wrote $OUT"
 
 if [ "$PROG" = 1 ]; then
-    "$VIVADO" -mode batch -nojournal -notrace -source /dev/stdin <<EOF >> "$ROOT/fpga/build/mcs.log" 2>&1
+    cat > "$ROOT/fpga/build/prog_mcs.tcl" <<EOF
 open_hw_manager
 connect_hw_server
 open_hw_target [lindex [get_hw_targets] 0]
 set dev [lindex [get_hw_devices] 0]
 current_hw_device \$dev
-create_hw_cfgmem -hw_device \$dev s25fl128sxxxxxx0-spi-x1_x2_x4 \$dev
-set_property PROGRAM.FILES "$OUT" [get_property CFGMEM_PART \$dev]
-set_property PROGRAM.ADDRESS_RANGE {entire_device} [get_property CFGMEM_PART \$dev]
-set_property PROGRAM.BLANK_CHECK 1 [get_property CFGMEM_PART \$dev]
-set_property PROGRAM.ERASE 1 [get_property CFGMEM_PART \$dev]
-set_property PROGRAM.PGF 0 [get_property CFGMEM_PART \$dev]
-program_hw_cfgmem
+set cfgmem [create_hw_cfgmem -hw_device \$dev s25fl128sxxxxxx0-spi-x1_x2_x4]
+set_property PROGRAM.FILES "$OUT" \$cfgmem
+set_property PROGRAM.ADDRESS_RANGE {entire_device} \$cfgmem
+set_property PROGRAM.BLANK_CHECK 1 \$cfgmem
+set_property PROGRAM.ERASE 1 \$cfgmem
+program_hw_cfgmem \$cfgmem
 exit 0
 EOF
+    "$VIVADO" -mode batch -nojournal -notrace -source "$ROOT/fpga/build/prog_mcs.tcl" \
+        >> "$ROOT/fpga/build/mcs.log" 2>&1
     grep -q 'Operation completed' "$ROOT/fpga/build/mcs.log" && echo "FLASH PROGRAMMED OK" || { tail -10 "$ROOT/fpga/build/mcs.log"; exit 1; }
 fi

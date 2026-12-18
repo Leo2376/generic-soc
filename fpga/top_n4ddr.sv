@@ -23,7 +23,7 @@ module top_n4ddr
     inout  wire [7:0]   gpio_io,
 
     // QSPI config flash (user access after configuration)
-    output wire        qspi_cs_o,        // to FCS_B pin
+    output logic        qspi_cs_o,        // to FCS_B pin (idle high)
     inout  wire [3:0]  qspi_dq_io,       // DQ[3:0] on the shared config pins
 
     // Ethernet (RMII, LAN8720A PHY)
@@ -75,12 +75,13 @@ module top_n4ddr
         .DIVCLK_DIVIDE      (1),
         .CLKOUT0_DIVIDE_F   (18.000),  // -> 33.33 MHz
         .CLKOUT1_DIVIDE     (3),       // -> 200 MHz (MIG clk_ref)
+        .CLKOUT2_DIVIDE     (12),      // -> 50 MHz (RMII reference clock)
         .CLKFBOUT_PHASE     (0.0)
     ) pll_sys (
         .CLKFBOUT   (clkfb),
         .CLKOUT0    (clk_sys),
         .CLKOUT1    (clk_ref200),
-        .CLKOUT2    (),
+        .CLKOUT2    (eth_refclk_int),
         .CLKOUT3    (),
         .CLKOUT4    (),
         .CLKOUT5    (),
@@ -103,30 +104,24 @@ module top_n4ddr
     assign rst_sys_n = rst_ff[0];
 
     // ------------------------------------------------------------------
-    // Ethernet RMII reference clock: clean 50 MHz from the 100 MHz input
-    // (VCO 800 MHz, /16). Feeds both the PHY (eth_refclk) and the MAC.
+    // Ethernet RMII reference clock: 50 MHz = pll_sys VCO (600) / 12.
+    // Buffered for the MAC, forwarded to the PHY through an ODDR (a
+    // regular IO pin cannot be driven directly by a BUFG).
     // ------------------------------------------------------------------
     logic eth_refclk_int;
-    logic clkfb_eth, locked_eth;
-    MMCME2_BASE #(
-        .BANDWIDTH          ("OPTIMIZED"),
-        .CLKIN1_PERIOD      (10.000),
-        .CLKFBOUT_MULT_F    (8.000),   // 100 -> 800 MHz VCO
-        .DIVCLK_DIVIDE      (1),
-        .CLKOUT0_DIVIDE_F   (16.000),  // -> 50 MHz
-        .CLKFBOUT_PHASE     (0.0)
-    ) pll_eth (
-        .CLKFBOUT   (clkfb_eth),
-        .CLKOUT0    (eth_refclk_int),
-        .CLKOUT1    (),
-        .CLKIN1     (clk100),
-        .CLKFBIN    (clkfb_eth),
-        .RST        (1'b0),
-        .PWRDWN     (1'b0),
-        .LOCKED     (locked_eth)
+    logic eth_refclk_g;
+    BUFG u_buf_eth_refclk (.I(eth_refclk_int), .O(eth_refclk_g));
+    ODDR #(
+        .DDR_CLK_EDGE ("SAME_EDGE")
+    ) u_oddr_ethclk (
+        .Q  (eth_refclk),
+        .C  (eth_refclk_g),
+        .CE (1'b1),
+        .D1 (1'b1),   // high on the rising edge
+        .D2 (1'b0),   // low on the falling edge
+        .R  (1'b0),
+        .S  (1'b0)
     );
-    // clock buffer then forward to the PHY
-    BUFG u_buf_eth_refclk (.I(eth_refclk_int), .O(eth_refclk));
 
     // ------------------------------------------------------------------
     // SoC
@@ -136,6 +131,7 @@ module top_n4ddr
     logic          uart_irq, mtip, msip;
     logic [63:0]   mtime;
     logic          qspi_sclk;     // from the SoC, into STARTUPE2 (CCLK)
+    logic          qspi_busy;     // three-state CCLK when the engine idles
 
     generic_soc u_soc (
         .clk_sys_i    (clk_sys),
@@ -150,8 +146,9 @@ module top_n4ddr
         .gpio_io      (gpio_io),
         .qspi_cs_o    (qspi_cs_o),
         .qspi_sclk_o  (qspi_sclk),
+        .qspi_busy_o  (qspi_busy),
         .qspi_dq_io   (qspi_dq_io),
-        .eth_ref_clk_i (eth_refclk),
+        .eth_ref_clk_i (eth_refclk_g),
         .eth_refclk_o  (),
         .eth_txd_o     (eth_txd),
         .eth_txen_o    (eth_txen),
@@ -175,7 +172,9 @@ module top_n4ddr
     // ------------------------------------------------------------------
     STARTUPE2 i_startupe2 (
         .USRCCLKO  (qspi_sclk),   // user CCLK
-        .USRCCLKTS (1'b0),        // three-state off: drive CCLK
+        // release CCLK while no user QSPI transfer runs: an idle design
+        // must not hold the flash or JTAG flash programming fails
+        .USRCCLKTS (~qspi_busy),
         .USRDONEO  (1'b1),
         .USRDONETS (1'b1),        // release DONE to its default behavior
         .CFGCLK    (),

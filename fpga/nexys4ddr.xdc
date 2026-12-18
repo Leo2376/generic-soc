@@ -64,75 +64,56 @@ set_property CLOCK_DEDICATED_ROUTE FALSE [get_nets -quiet -filter {NAME =~ *rcv_
 # clock domains is intentionally asynchronous (gray CDC FIFOs, validated in
 # simulation), so declare one async group per link instance.
 # ---------------------------------------------------------------------------
-foreach {name side ch} {
-    fwd_h0   host   0
-    fwd_h1   host   1
-    fwd_h2   host   2
-    fwd_h3   host   3
-    fslow_h0 host   0
-    fslow_h1 host   1
-    fslow_h2 host   2
-    fslow_h3 host   3
-    fwd_r0   remote 0
-    fwd_r1   remote 1
-    fwd_r2   remote 2
-    fwd_r3   remote 3
-    fslow_r0 remote 0
-    fslow_r1 remote 1
-    fslow_r2 remote 2
-    fslow_r3 remote 3
-} {
-    set pin [expr {[string match "fwd_*" $name] ? "ddr_rcv_clk_o_reg" : "clk_slow_reg"}]
-    set inst [expr {$side eq "host" ? "u_slink_host" : "u_slink_remote"}]
-    set path "u_soc/$inst/gen_phy_channels\[$ch\].i_slink_phys_layer/i_serial_link_physical_tx/$pin"
-    create_generated_clock -name $name -divide_by 8 \
-        -source [get_pins "$path/C"] \
-        [get_pins "$path/Q"]
-}
+# forwarded link clocks, 1/8 of the link clock (explicit: XDC
+# files do not support Tcl control flow)
+create_generated_clock -name fwd_h0 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_host/gen_phy_channels\[0\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/C"] \
+    [get_pins "u_soc/u_slink_host/gen_phy_channels\[0\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/Q"]
+create_generated_clock -name fslow_h0 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_host/gen_phy_channels\[0\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/C"] \
+    [get_pins "u_soc/u_slink_host/gen_phy_channels\[0\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/Q"]
+create_generated_clock -name fwd_h1 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_host/gen_phy_channels\[1\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/C"] \
+    [get_pins "u_soc/u_slink_host/gen_phy_channels\[1\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/Q"]
+create_generated_clock -name fslow_h1 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_host/gen_phy_channels\[1\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/C"] \
+    [get_pins "u_soc/u_slink_host/gen_phy_channels\[1\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/Q"]
+create_generated_clock -name fwd_h2 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_host/gen_phy_channels\[2\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/C"] \
+    [get_pins "u_soc/u_slink_host/gen_phy_channels\[2\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/Q"]
+create_generated_clock -name fslow_h2 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_host/gen_phy_channels\[2\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/C"] \
+    [get_pins "u_soc/u_slink_host/gen_phy_channels\[2\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/Q"]
+create_generated_clock -name fwd_h3 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_host/gen_phy_channels\[3\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/C"] \
+    [get_pins "u_soc/u_slink_host/gen_phy_channels\[3\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/Q"]
+create_generated_clock -name fslow_h3 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_host/gen_phy_channels\[3\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/C"] \
+    [get_pins "u_soc/u_slink_host/gen_phy_channels\[3\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/Q"]
+create_generated_clock -name fwd_r0 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_remote/gen_phy_channels\[0\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/C"] \
+    [get_pins "u_soc/u_slink_remote/gen_phy_channels\[0\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/Q"]
+create_generated_clock -name fslow_r0 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_remote/gen_phy_channels\[0\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/C"] \
+    [get_pins "u_soc/u_slink_remote/gen_phy_channels\[0\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/Q"]
+create_generated_clock -name fwd_r1 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_remote/gen_phy_channels\[1\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/C"] \
+    [get_pins "u_soc/u_slink_remote/gen_phy_channels\[1\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/Q"]
+create_generated_clock -name fslow_r1 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_remote/gen_phy_channels\[1\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/C"] \
+    [get_pins "u_soc/u_slink_remote/gen_phy_channels\[1\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/Q"]
+create_generated_clock -name fwd_r2 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_remote/gen_phy_channels\[2\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/C"] \
+    [get_pins "u_soc/u_slink_remote/gen_phy_channels\[2\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/Q"]
+create_generated_clock -name fslow_r2 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_remote/gen_phy_channels\[2\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/C"] \
+    [get_pins "u_soc/u_slink_remote/gen_phy_channels\[2\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/Q"]
+create_generated_clock -name fwd_r3 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_remote/gen_phy_channels\[3\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/C"] \
+    [get_pins "u_soc/u_slink_remote/gen_phy_channels\[3\].i_slink_phys_layer/i_serial_link_physical_tx/ddr_rcv_clk_o_reg/Q"]
+create_generated_clock -name fslow_r3 -divide_by 8 \
+    -source [get_pins "u_soc/u_slink_remote/gen_phy_channels\[3\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/C"] \
+    [get_pins "u_soc/u_slink_remote/gen_phy_channels\[3\].i_slink_phys_layer/i_serial_link_physical_tx/clk_slow_reg/Q"]
 
-set_clock_groups -asynchronous -name slink_cdc \
-  -group [get_clocks {sys_clk clk_sys clk_ref200}] \
-  -group [get_clocks clk_pll_i] \
-  -group [get_clocks {fwd_h0 fwd_h1 fwd_h2 fwd_h3 fslow_h0 fslow_h1 fslow_h2 fslow_h3}] \
-  -group [get_clocks {fwd_r0 fwd_r1 fwd_r2 fwd_r3 fslow_r0 fslow_r1 fslow_r2 fslow_r3}]
-
-# ---------------------------------------------------------------------------
-# QSPI config flash (user access after configuration; CCLK goes through the
-# STARTUPE2 and has no user constraint). Pins per the Digilent master XDC.
-# ---------------------------------------------------------------------------
-set_property -dict {PACKAGE_PIN L13  IOSTANDARD LVCMOS33} [get_ports qspi_cs_o]
-set_property -dict {PACKAGE_PIN K17  IOSTANDARD LVCMOS33} [get_ports {qspi_dq_io[0]}]
-set_property -dict {PACKAGE_PIN K18  IOSTANDARD LVCMOS33} [get_ports {qspi_dq_io[1]}]
-set_property -dict {PACKAGE_PIN L14  IOSTANDARD LVCMOS33} [get_ports {qspi_dq_io[2]}]
-set_property -dict {PACKAGE_PIN M14  IOSTANDARD LVCMOS33} [get_ports {qspi_dq_io[3]}]
-# weak pull-ups on the flash lines keep them idle before the controller drives
-set_property PULLUP true [get_ports qspi_cs_o]
-set_property PULLUP true [get_ports {qspi_dq_io[*]}]
-
-# ---------------------------------------------------------------------------
-# Ethernet: SMSC LAN8720A, RMII 2-bit @ 50 MHz. The 50 MHz reference is
-# generated by pll_eth and forwarded on eth_refclk (created below).
-# ---------------------------------------------------------------------------
-set_property -dict {PACKAGE_PIN D5   IOSTANDARD LVCMOS33} [get_ports eth_refclk]
-set_property -dict {PACKAGE_PIN A10  IOSTANDARD LVCMOS33} [get_ports {eth_txd[0]}]
-set_property -dict {PACKAGE_PIN A8   IOSTANDARD LVCMOS33} [get_ports {eth_txd[1]}]
-set_property -dict {PACKAGE_PIN B9   IOSTANDARD LVCMOS33} [get_ports eth_txen]
-set_property -dict {PACKAGE_PIN C11  IOSTANDARD LVCMOS33} [get_ports {eth_rxd[0]}]
-set_property -dict {PACKAGE_PIN D10  IOSTANDARD LVCMOS33} [get_ports {eth_rxd[1]}]
-set_property -dict {PACKAGE_PIN D9   IOSTANDARD LVCMOS33} [get_ports eth_crsdv]
-set_property -dict {PACKAGE_PIN B3   IOSTANDARD LVCMOS33} [get_ports eth_rstn]
-set_property -dict {PACKAGE_PIN C9   IOSTANDARD LVCMOS33} [get_ports eth_mdc]
-set_property -dict {PACKAGE_PIN A9   IOSTANDARD LVCMOS33} [get_ports eth_mdio]
-set_property -dict {PACKAGE_PIN B8   IOSTANDARD LVCMOS33} [get_ports eth_intn]
-set_property PULLUP true [get_ports eth_mdio]
-set_property PULLUP true [get_ports eth_intn]
-
-# name the forwarded 50 MHz clock (auto-generated from pll_eth CLKOUT0)
-create_generated_clock -name eth_clk50 -source [get_pins pll_eth/CLKIN1] \
-    [get_ports eth_refclk]
-set_clock_groups -asynchronous -name eth_cdc \
-  -group [get_clocks {sys_clk clk_sys clk_ref200 clkfb}] \
-  -group [get_clocks clk_pll_i] \
-  -group [get_clocks eth_clk50] \
-  -group [get_clocks {fwd_h0 fwd_h1 fwd_h2 fwd_h3 fslow_h0 fslow_h1 fslow_h2 fslow_h3}] \
-  -group [get_clocks {fwd_r0 fwd_r1 fwd_r2 fwd_r3 fslow_r0 fslow_r1 fslow_r2 fslow_r3}]
+# keep only the names needed by the async groups below:
+# fwd_h0 fslow_h0 fwd_h1 fslow_h1 fwd_h2 fslow_h2 fwd_h3 fslow_h3 fwd_r0 fslow_r0 fwd_r1 fslow_r1 fwd_r2 fslow_r2 fwd_r3 fslow_r3

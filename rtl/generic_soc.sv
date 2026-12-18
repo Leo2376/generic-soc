@@ -47,7 +47,7 @@ module generic_soc
     // GPIO bank (8 pins)
     inout  wire [7:0]   gpio_io,
     // QSPI config flash (user access after configuration)
-    inout  wire         qspi_cs_o,
+    output logic        qspi_cs_o,
     output logic        qspi_sclk_o,
     output logic        qspi_busy_o,  // CCLK three-state control (STARTUPE2)
     inout  wire  [3:0]  qspi_dq_io,
