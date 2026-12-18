@@ -162,7 +162,11 @@ module top_n4ddr
         .mtip_o       (mtip),
         .msip_o       (msip),
         .dbg_alive_led  (),
-        .dbg_banner_led ()
+        .dbg_banner_led (),
+        .dbg_ddr_aw_hs  (dbg_ddr_aw),
+        .dbg_ddr_w_last (dbg_ddr_wl),
+        .dbg_ddr_b_hs   (dbg_ddr_b),
+        .dbg_ddr1_r_hs  (dbg_ddr_r)
     );
 
     // ------------------------------------------------------------------
@@ -367,7 +371,30 @@ module top_n4ddr
     assign led[1] = ~hb_cnt[24];
     assign led[2] = rst_sys_n;        // CPU reset released
     assign led[3] = mig_mmcm_locked;  // MIG's internal MMCM locked
-    assign led[7:4] = '0;
+    // sticky DDR-path bring-up LEDs (clk_link2 domain for aw/w/b):
+    // 4: an AW handshake reached the DDR port
+    // 5: a W burst completed (last beat accepted)
+    // 6: a write B response came back
+    // 7: read data returned through the host link (clk_sys)
+    logic dbg_ddr_aw, dbg_ddr_wl, dbg_ddr_b, dbg_ddr_r;
+    logic ddr_aw_seen, ddr_wl_seen, ddr_b_seen, ddr_r_seen;
+    always_ff @(posedge mig_ui_clk or negedge rst_link2_n) begin
+        if (!rst_link2_n) begin
+            ddr_aw_seen <= 1'b0; ddr_wl_seen <= 1'b0; ddr_b_seen <= 1'b0;
+        end else begin
+            if (dbg_ddr_aw) ddr_aw_seen <= 1'b1;
+            if (dbg_ddr_wl) ddr_wl_seen <= 1'b1;
+            if (dbg_ddr_b)  ddr_b_seen  <= 1'b1;
+        end
+    end
+    always_ff @(posedge clk_sys or negedge rst_sys_n) begin
+        if (!rst_sys_n) ddr_r_seen <= 1'b0;
+        else if (dbg_ddr_r) ddr_r_seen <= 1'b1;
+    end
+    assign led[4] = ddr_aw_seen;
+    assign led[5] = ddr_wl_seen;
+    assign led[6] = ddr_b_seen;
+    assign led[7] = ddr_r_seen;
 
     // GPIO mirror on LEDs 15:8 (drive with the output latch value)
     logic [7:0] gpio_out_mirror;

@@ -77,6 +77,7 @@ module generic_soc
     output logic        dbg_uart_rd,      // UART reg read (LSR poll)
     output logic        dbg_ddr_aw_hs,    // slink2 out AW handshake (clk_link2)
     output logic        dbg_ddr_w_last,   // slink2 out W last beat
+    output logic        dbg_ddr_b_hs,     // slink2 out B handshake (write resp)
     output logic        dbg_ddr_r_hs,     // slink2 out R handshake
     output logic [31:0] dbg_ddr_rdata,    // slink2 out R data
     output logic [31:0] dbg_ddr_raddr,    // slink2 out last AR addr
@@ -746,6 +747,7 @@ module generic_soc
 
     assign dbg_ddr_aw_hs  = slink2_out_req.aw_valid && slink2_out_rsp.aw_ready;
     assign dbg_ddr_w_last = slink2_out_req.w_valid && slink2_out_rsp.w_ready && slink2_out_req.w.last;
+    assign dbg_ddr_b_hs   = slink2_out_rsp.b_valid && slink2_out_req.b_ready;
     assign dbg_ddr_r_hs   = slink2_out_rsp.r_valid && slink2_out_req.r_ready;
     assign dbg_ddr_rdata  = slink2_out_rsp.r.data;
     assign dbg_ddr_raddr  = slink2_out_req.ar.addr;

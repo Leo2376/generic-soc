@@ -33,27 +33,22 @@ _start:
     la      a0, banner
     jal     puts
 
-    /* DDR smoke test through the serial link pair */
-    li      t0, 0x80000000
-    li      t1, 0x12345678
-    sw      t1, 0(t0)
-    li      t3, 0
-    li      t4, 16
+    /* DDR test: 32 KB write + verify through the serial link pair. The
+     * old 16-byte smoke test never left the CVA6's write-back cache, so
+     * it never exercised a real DDR write burst (cache eviction); 32 KB
+     * >> 16 KB cache forces evictions and read-back misses. */
+    li      t3, 0                   /* index */
+    li      t4, 8192                /* words: 32 KB */
+    li      t2, 0x80010000
 1:  slli    t6, t3, 2
-    li      t5, 0x80000010
-    add     t5, t5, t6
+    add     t5, t2, t6
     sw      t3, 0(t5)
     addi    t3, t3, 1
     blt     t3, t4, 1b
 
-    lw      t5, 0(t0)
-    xor     t6, t5, t1
-    bnez    t6, ddr_fail
     li      t3, 0
-    li      t4, 16
 2:  slli    t6, t3, 2
-    li      t5, 0x80000010
-    add     t5, t5, t6
+    add     t5, t2, t6
     lw      t6, 0(t5)
     bne     t6, t3, ddr_fail
     addi    t3, t3, 1
@@ -431,7 +426,7 @@ hexpw:                               /* a1 = word; prints 8 hex digits */
 banner:
     .ascii "generic-soc boot ROM loader\n\0"
 ddr_ok:
-    .ascii "ddr: ok via serial link\n\0"
+    .ascii "ddr: ok 32K verified\n\0"
 ddr_bad:
     .ascii "ddr: FAIL\n\0"
 booting:
