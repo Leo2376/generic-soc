@@ -142,8 +142,30 @@ load_kernel:
     addi    t0, s2, 3
     andi    s2, t0, -4
 
-    /* kernel -> 0x80000000 */
-    li      a0, 0x80000000
+    /* kernel load address = RAM base + text_offset. The standard Linux
+     * Image header (magic "RISCV\0\0\0" @0x38) carries text_offset @0x08:
+     * the Image must be PLACED there and the entry point is the Image
+     * start (its first bytes are a real entry stub: "MZ" + j 0x1084).
+     * Entering at RAM base + 0x200000 with the Image at RAM base would
+     * execute 2 MB into the copy -- silent crash. Raw test kernels
+     * without the Image header load at 0x80000000. */
+    li      s3, 0x80000000
+    li      a0, 0x20001000          /* scratch: first 64 bytes of the Image */
+    li      a1, 0x400000
+    li      a2, 64
+    jal     qspi_read
+    li      t0, 0x20001000
+    lw      t1, 0x38(t0)            /* magic */
+    li      t2, 0x43534952          /* "RISC" */
+    bne     t1, t2, 3f
+    lw      t1, 0x3c(t0)
+    li      t2, 0x00000056          /* "V\0\0\0" */
+    bne     t1, t2, 3f
+    lw      t1, 0x08(t0)            /* text_offset (low word) */
+    add     s3, s3, t1
+3:
+    /* kernel -> RAM base + text_offset */
+    mv      a0, s3
     li      a1, 0x400000
     mv      a2, s1
     jal     qspi_read
@@ -223,18 +245,19 @@ trampoline:
     /* enter S-mode: mstatus.MPP[12:11] = 01 */
     li      t0, 0x800
     csrs    mstatus, t0
-    /* kernel entry: 0x80000000, or +2 MB when the standard Linux Image
-     * header magic ("RISCV\0\0\0" at offset 0x38) is present */
-    li      t0, 0x80000000
-    lw      t1, 0x38(t0)
+    /* kernel entry: the Image load address (s3 = RAM base + text_offset)
+     * when the standard Linux Image header magic ("RISCV\0\0\0" @0x38) is
+     * present, else 0x80000000 (raw test kernel) */
+    lw      t1, 0x38(s3)
     li      t2, 0x43534952          /* "RISC" */
     bne     t1, t2, 1f
-    lw      t1, 0x3c(t0)
+    lw      t1, 0x3c(s3)
     li      t2, 0x00000056          /* "V\0\0\0" */
     bne     t1, t2, 1f
-    li      t0, 0x80200000
-1:
-    csrw    mepc, t0                /* kernel entry */
+    j       2f
+1:  li      s3, 0x80000000
+2:
+    csrw    mepc, s3                /* kernel entry */
     li      a0, 0                   /* hartid */
     li      a1, 0x82200000          /* DTB */
     mret
