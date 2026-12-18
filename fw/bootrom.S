@@ -61,6 +61,27 @@ _start:
 
     la      a0, ddr_ok
     jal     puts
+
+    /* flash bring-up diagnostic: read the bitstream sync words at 0x20
+     * (known non-FF content: bb000000 44002211 00000001 00000001 per the
+     * openFPGALoader dump). ff ff ff ff here means the flash is not
+     * responding to user-logic SPI at all (CCLK/CS path), not a bad
+     * header address. */
+    li      a0, 0x20001000
+    li      a1, 0x000020
+    li      a2, 16
+    jal     qspi_read
+    la      a0, sync_str
+    jal     puts
+    li      t0, 0x20001000
+    lw      a1, 0(t0)
+    jal     hexpw
+    la      a0, sp_str
+    jal     puts
+    lw      a1, 4(t0)
+    jal     hexpw
+    la      a0, nl_str
+    jal     puts
     j       load_kernel
 ddr_fail:
     la      a0, ddr_bad
@@ -409,6 +430,10 @@ hdr_bad:
     .ascii "flash header: bad magic\n\0"
 nl_str:
     .ascii "\n\0"
+sp_str:
+    .ascii " \0"
+sync_str:
+    .ascii "flash@0x20: \0"
 
     .section .dtb,"a",@progbits
     .incbin "n4ddr.dtb"
