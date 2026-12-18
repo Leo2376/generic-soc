@@ -149,7 +149,7 @@ load_kernel:
     andi    s2, t0, -4
 
     /* kernel load address = RAM base + text_offset. The standard Linux
-     * Image header (magic "RISCV\0\0\0" @0x38) carries text_offset @0x08:
+     * Image header (magic "RISCV\0\0\0" @0x30) carries text_offset @0x08:
      * the Image must be PLACED there and the entry point is the Image
      * start (its first bytes are a real entry stub: "MZ" + j 0x1084).
      * Entering at RAM base + 0x200000 with the Image at RAM base would
@@ -161,20 +161,22 @@ load_kernel:
     li      a2, 64
     jal     qspi_read
     li      t0, 0x20001000
-    lw      t1, 0x38(t0)            /* magic */
+    lw      t1, 0x30(t0)            /* magic "RISCV\0\0\0" @0x30 (u64 0x5643534952) */
     li      t2, 0x43534952          /* "RISC" */
     bne     t1, t2, 3f
-    lw      t1, 0x3c(t0)
+    lw      t1, 0x34(t0)
     li      t2, 0x00000056          /* "V\0\0\0" */
     bne     t1, t2, 3f
     lw      t1, 0x08(t0)            /* text_offset (low word) */
     add     s3, s3, t1
 3:
     /* kernel -> RAM base + text_offset */
+#ifndef GENERIC_SOC_SIM_QUAD
     mv      a0, s3
     li      a1, 0x400000
     mv      a2, s1
     jal     qspi_read
+#endif
     /* initramfs -> 0x84000000 (skip when absent: a zero-length QSPI
      * transfer would still deliver one garbage word) */
     beqz    s2, no_initrd
@@ -232,11 +234,21 @@ trampoline:
     csrw    pmpaddr0, t1
 
     /* delegate S interrupts (SSI=1, STI=5, SEI=9) and exceptions.
-     * ecall-from-S (bit 9) must stay in M-mode: it is the SBI entry. */
+     * ecall-from-S (bit 9) must stay in M-mode: it is the SBI entry.
+     * Bit 12 (instruction page fault) MUST be delegated: the kernel's MMU
+     * trampoline (relocate_enable_mmu) deliberately takes an instruction
+     * page fault after loading the trampoline page directory to switch to
+     * its virtual address -- an undelegated IPF lands here and the
+     * mepc+=4 skip corrupts the kernel (silent crash). */
     li      t0, 0x222
     csrw    mideleg, t0
-    li      t0, 0xA1FF
+    li      t0, 0xB1FF
     csrw    medeleg, t0
+#ifdef GENERIC_SOC_DEBUG_TRAP
+    /* DEBUG build: delegate NO exceptions, so every kernel exception
+     * lands in the ROM handler and is reported (see sbi_exc). */
+    csrw    medeleg, zero
+#endif
 
     /* SBI trap vector */
     la      t0, sbi_handler
@@ -252,12 +264,12 @@ trampoline:
     li      t0, 0x800
     csrs    mstatus, t0
     /* kernel entry: the Image load address (s3 = RAM base + text_offset)
-     * when the standard Linux Image header magic ("RISCV\0\0\0" @0x38) is
+     * when the standard Linux Image header magic ("RISCV\0\0\0" @0x30) is
      * present, else 0x80000000 (raw test kernel) */
-    lw      t1, 0x38(s3)
+    lw      t1, 0x30(s3)
     li      t2, 0x43534952          /* "RISC" */
     bne     t1, t2, 1f
-    lw      t1, 0x3c(s3)
+    lw      t1, 0x34(s3)
     li      t2, 0x00000056          /* "V\0\0\0" */
     bne     t1, t2, 1f
     j       2f
@@ -327,6 +339,31 @@ sbi_timer_rearm:
 
 sbi_exc:
     /* only ecall-from-S (mcause 9) handled */
+#ifdef GENERIC_SOC_DEBUG_TRAP
+    /* DEBUG build: report any non-SBI exception (mcause/mepc/mtval) on the
+     * UART and hang, instead of silently skipping it (mepc += 4). With
+     * medeleg = 0 every kernel exception lands here, so an early kernel
+     * trap (which would otherwise spin silently in .Lsecondary_park)
+     * becomes visible on the console. */
+    li      t1, 9
+    beq     t0, t1, 6f
+    la      a0, exc_str
+    jal     puts
+    csrr    a1, mcause
+    jal     hexpw
+    la      a0, sp_str
+    jal     puts
+    csrr    a1, mepc
+    jal     hexpw
+    la      a0, sp_str
+    jal     puts
+    csrr    a1, mtval
+    jal     hexpw
+    la      a0, nl_str
+    jal     puts
+    j       hang
+6:
+#endif
     li      t1, 9
     bne     t0, t1, sbi_ret
     /* a7 = extension, a6 = function */
@@ -473,6 +510,8 @@ sp_str:
     .ascii " \0"
 sync_str:
     .ascii "flash@0x20: \0"
+exc_str:
+    .ascii "TRAP mcause=\0"
 
     .section .dtb,"a",@progbits
     .incbin "n4ddr.dtb"
