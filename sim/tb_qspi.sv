@@ -51,7 +51,7 @@ module tb_qspi;
         .qspi_cs_o(qspi_cs), .qspi_sclk_o(qspi_sclk), .qspi_dq_io(qspi_dq)
     );
 
-    sim_flash #(.NUM_WORDS(1<<22)) u_flash_model (
+    sim_flash #(.NUM_WORDS(1<<22), .QU_EN(1'b1)) u_flash_model (
         .clk_i(clk), .cs_ni(qspi_cs), .sck_i(qspi_sclk), .dq_io(qspi_dq)
     );
 

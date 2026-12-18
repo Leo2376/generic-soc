@@ -73,9 +73,11 @@ qspi_read:
     li      t2, 0x10010000          /* QSPI base */
     sw      a1, 0x04(t2)            /* ADDR */
     sw      a2, 0x08(t2)            /* LEN */
-    li      t1, 0x300               /* START(9)+QUAD_EN; quad
-     * (0x6B) would need the flash QE bit which the programming flow does
-     * not guarantee. 4 MB @ 4.2 MHz SCK x1 is ~8 s, fine for boot. */
+    li      t1, 0x200               /* START(9), x1 read (0x03). The flash's
+     * QU bit is 0 (openFPGALoader programming leaves it untouched): with
+     * QU=0 DQ3 is HOLD#, so a quad (0x6B) transfer asserts HOLD# in the
+     * address phase and the device stops responding. 4 MB @ 4.2 MHz SCK
+     * x1 is ~8 s, fine for boot. */
     sw      t1, 0x00(t2)            /* CTRL */
     mv      t3, a0                  /* dst cursor */
     mv      t4, a2                  /* remaining */
