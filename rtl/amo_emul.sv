@@ -103,6 +103,10 @@ module amo_emul #(
   logic is_atop;
   assign is_atop = (slv_req_i.aw_valid && (slv_req_i.aw.atop != 6'b0));
 
+  // Outstanding locked write (SC) tracking for the S_PASS path.
+  logic        sc_pend_q, sc_pend_d;
+  logic [AxiIdWidth-1:0] sc_id_q, sc_id_d;
+
   // ---- lane selection --------------------------------------------------
   // Byte offset of the AMO lane within the 8-byte word, and lane width
   // in bytes.
@@ -197,12 +201,22 @@ module amo_emul #(
     state_d = state_q;
     mst_req_o  = '0;
     slv_resp_o = '0;
+    sc_pend_d  = sc_pend_q;
+    sc_id_d    = sc_id_q;
 
     unique case (state_q)
       S_PASS: begin
         // Full pass-through: forward everything, copy responses back.
         mst_req_o  = slv_req_i;
         slv_resp_o = mst_resp_i;
+        // SC (CVA6 issues lr/sc with atop==0 and lock==1; the axi_adapter
+        // maps SC success/failure onto the B resp code, expecting EXOKAY
+        // for success). Downstream non-atomic slaves answer OKAY; single
+        // hart, no contention -> report every locked write as exclusive.
+        if (sc_pend_q && mst_resp_i.b_valid &&
+            (mst_resp_i.b.id == sc_id_q)) begin
+          slv_resp_o.b.resp = RESP_EXOKAY;
+        end
         if (is_atop) begin
           // Intercept: do not forward this AW downstream.
           mst_req_o.aw_valid  = 1'b0;
@@ -215,6 +229,17 @@ module amo_emul #(
           end else begin
             state_d = S_CAP_W;
           end
+        end else if (slv_req_i.aw_valid && mst_resp_i.aw_ready &&
+                     slv_req_i.aw.lock) begin
+          // Locked write accepted downstream: it is an SC; remember it
+          // so its B response can be upgraded to EXOKAY.
+          sc_pend_d = 1'b1;
+          sc_id_d   = slv_req_i.aw.id;
+        end
+        if (mst_resp_i.b_valid && slv_req_i.b_ready && sc_pend_q &&
+            (mst_resp_i.b.id == sc_id_q)) begin
+          // The SC's B handshake completed.
+          sc_pend_d = 1'b0;
         end
       end
 
@@ -353,6 +378,8 @@ module amo_emul #(
     if (!rst_ni) begin
       state_q    <= S_PASS;
       atop_q     <= 6'b0;
+      sc_pend_q  <= 1'b0;
+      sc_id_q    <= '0;
       id_q       <= '0;
       addr_q     <= '0;
       size_q     <= 3'b0;
@@ -364,6 +391,8 @@ module amo_emul #(
       w_done_q   <= 1'b0;
     end else begin
       state_q <= state_d;
+      sc_pend_q <= sc_pend_d;
+      sc_id_q   <= sc_id_d;
 
       // track downstream AW/W acceptance of the emulated write
       if (state_q == S_WRITE) begin

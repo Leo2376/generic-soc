@@ -300,6 +300,12 @@ trampoline:
     csrw    medeleg, t0
 #endif
 
+    /* enable S-mode access to cycle/time/instret + HPM counters.
+     * Without this the kernel's rdtime (csrr time) takes an illegal
+     * instruction trap (mcounteren reset = 0) in supervisor mode. */
+    li      t0, -1
+    csrw    mcounteren, t0
+
     /* SBI trap vector */
     la      t0, sbi_handler
     csrw    mtvec, t0
@@ -460,6 +466,11 @@ sbi_time:
     sw      t6, 4(t0)
     li      t0, 128             /* mie.MTIE */
     csrs    mie, t0
+    li      t0, 32              /* clear injected STIP: S-mode sip.STIP is
+                                 * read-only (no Sstc), so only M-mode can
+                                 * retract the pending timer IRQ; otherwise
+                                 * the first injected STIP storm forever */
+    csrc    mip, t0
     j       sbi_ret
 sbi_putchar:
     mv      a1, a0

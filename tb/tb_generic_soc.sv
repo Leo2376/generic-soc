@@ -139,8 +139,33 @@ module tb_generic_soc;
     // markers (first/last word of the Image copy at 0x80200000..+0x3C2A00)
     longint unsigned hb_cnt = 0;
     reg mmu_dump_done = 0;
+    longint unsigned last_satp = 0;
     always @(posedge clk_sys) begin
         if (rst_n) begin
+            // track every satp change (kernel paging_init switches tables)
+            if (dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.satp_q !== last_satp) begin
+                last_satp = dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.satp_q;
+                $display("[SATP] satp=%h pc=%h t=%0t ddr@803cc000..1f: %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x",
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.satp_q,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.pc_commit,
+                         $time,
+                         dut.u_ddr_model.mem[32'h3cc000], dut.u_ddr_model.mem[32'h3cc001],
+                         dut.u_ddr_model.mem[32'h3cc002], dut.u_ddr_model.mem[32'h3cc003],
+                         dut.u_ddr_model.mem[32'h3cc004], dut.u_ddr_model.mem[32'h3cc005],
+                         dut.u_ddr_model.mem[32'h3cc006], dut.u_ddr_model.mem[32'h3cc007],
+                         dut.u_ddr_model.mem[32'h3cc008], dut.u_ddr_model.mem[32'h3cc009],
+                         dut.u_ddr_model.mem[32'h3cc00a], dut.u_ddr_model.mem[32'h3cc00b],
+                         dut.u_ddr_model.mem[32'h3cc00c], dut.u_ddr_model.mem[32'h3cc00d],
+                         dut.u_ddr_model.mem[32'h3cc00e], dut.u_ddr_model.mem[32'h3cc00f],
+                         dut.u_ddr_model.mem[32'h3cc010], dut.u_ddr_model.mem[32'h3cc011],
+                         dut.u_ddr_model.mem[32'h3cc012], dut.u_ddr_model.mem[32'h3cc013],
+                         dut.u_ddr_model.mem[32'h3cc014], dut.u_ddr_model.mem[32'h3cc015],
+                         dut.u_ddr_model.mem[32'h3cc016], dut.u_ddr_model.mem[32'h3cc017],
+                         dut.u_ddr_model.mem[32'h3cc018], dut.u_ddr_model.mem[32'h3cc019],
+                         dut.u_ddr_model.mem[32'h3cc01a], dut.u_ddr_model.mem[32'h3cc01b],
+                         dut.u_ddr_model.mem[32'h3cc01c], dut.u_ddr_model.mem[32'h3cc01d],
+                         dut.u_ddr_model.mem[32'h3cc01e], dut.u_ddr_model.mem[32'h3cc01f]);
+            end
             hb_cnt++;
             if (!mmu_dump_done &&
                 dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.satp_q.mode == 4'd8 &&
@@ -168,8 +193,8 @@ module tb_generic_soc;
                          dut.u_ddr_model.mem[32'h3ce3ac], dut.u_ddr_model.mem[32'h3ce3ad],
                          dut.u_ddr_model.mem[32'h3ce3ae], dut.u_ddr_model.mem[32'h3ce3af]);
             end
-            if (hb_cnt % 32'd500000 == 0)
-                $display("[HB] t=%0t ddr_w=%0d satpm=%0d pc=%h | uc_fsm=%0d ucop=%0h ucaddr=%h uc_v=%b | dcrd v/r=%b%b dcwr v/r=%b%b | axi ar v/r=%b%b aw=%b w=%b | amo=%0d/%0d/%0d/%0d | sc=%h sepc=%h stval=%h",
+            if (hb_cnt % 32'd5000 == 0)
+                $display("[HB] t=%0t ddr_w=%0d satpm=%0d pc=%h | uc_fsm=%0d ucop=%0h ucaddr=%h uc_v=%b | dcrd v/r=%b%b dcwr v/r=%b%b | axi ar v/r=%b%b aw=%b w=%b | amo=%0d/%0d/%0d/%0d | sc=%h sepc=%h stval=%h sie=%b prv=%0d eret=%b ptwreq=%h ld=%h%h st=%h%h amo=%h%h",
                          $time, ddr_w_cnt,
                          dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.satp_q.mode,
                          dut.i_cva6.i_cva6.i_cva6_pipeline.pc_commit,
@@ -189,8 +214,46 @@ module tb_generic_soc;
                          dut.i_amo_emul.w_done_q,
                          dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.scause_q,
                          dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.sepc_q,
-                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.stval_q);
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.stval_q,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.mstatus_q.sie,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.priv_lvl_o,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.eret_o,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.ypb_mmu_ptw_req_o,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.ex_stage_i.lsu_i.i_load_unit.ypb_load_req_o,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.ex_stage_i.lsu_i.i_load_unit.ypb_load_rsp_i,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.ex_stage_i.lsu_i.i_store_unit.ypb_store_req_o,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.ex_stage_i.lsu_i.i_store_unit.ypb_store_rsp_i,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.ex_stage_i.lsu_i.ypb_amo_req_o,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.ex_stage_i.lsu_i.ypb_amo_rsp_i);
         end
+    end
+
+    // ---- per-trap logging: exception pulses into CSR file ----
+    int unsigned trp_cnt = 0;
+    always @(posedge clk_sys) begin
+        if (rst_n && dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.ex_i.valid) begin
+            trp_cnt++;
+            if (trp_cnt <= 40 || trp_cnt % 500 == 0)
+                $display("[TRP] n=%0d t=%0t pc=%h cause=%0d tval=%h md=%b",
+                    trp_cnt, $time,
+                    dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.pc_i,
+                    dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.ex_i.cause,
+                    dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.ex_i.tval,
+                    dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.medeleg_q[6'(dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.ex_i.cause[5:0])]);
+        end
+    end
+
+    // ---- PTW memory-read tracing: root/next-level PTE reads ----
+    always @(posedge clk_sys) begin
+        if (rst_n &&
+            dut.i_cva6.i_cva6.i_cva6_pipeline.ypb_mmu_ptw_req_o.vreq &&
+            dut.i_cva6.i_cva6.i_cva6_pipeline.ypb_mmu_ptw_rsp_i.pgnt)
+            $display("[PTW] paddr=%h vaddr=%h we=%b satp=%h t=%0t",
+                     dut.i_cva6.i_cva6.i_cva6_pipeline.ypb_mmu_ptw_req_o.paddr,
+                     dut.i_cva6.i_cva6.i_cva6_pipeline.ypb_mmu_ptw_req_o.vaddr,
+                     dut.i_cva6.i_cva6.i_cva6_pipeline.ypb_mmu_ptw_req_o.we,
+                     dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.satp_q,
+                     $time);
     end
 
     // sim-only kernel preload: the boot ROM's 4 MB QSPI copy is validated on

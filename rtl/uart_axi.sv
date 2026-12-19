@@ -246,7 +246,7 @@ module uart_axi #(
                 3'b010: rbyte = 8'h01; // IIR: no pending interrupt
                 3'b011: rbyte = lcr_q;
                 3'b100: rbyte = mcr_q;
-                3'b101: rbyte = {2'b0, thre, 4'b0, rx_valid_q}; // LSR: THRE(bit5), DR(bit0)
+                3'b101: rbyte = {1'b0, thre, thre, 4'b0, rx_valid_q}; // LSR: TEMT(bit6)=THRE, THRE(bit5), DR(bit0); Linux earlycon waits BOTH_EMPTY (0x60)
                 3'b110: rbyte = 8'h0;  // MSR
                 3'b111: rbyte = scr_q;
                 default: rbyte = 8'h0;
