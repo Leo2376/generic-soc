@@ -115,25 +115,78 @@ module tb_generic_soc;
         $finish;
     end
 
+    // ---- system-bus trace (32-bit AXI: peripherals + DDR egress) ----
+    always @(posedge clk_sys) begin
+        if (rst_n) begin
+            if (dut.bus_req.ar_valid && dut.bus_rsp.ar_ready)
+                $display("[BUS] AR id=%0d addr=%h len=%0d t=%0t",
+                         dut.bus_req.ar.id, dut.bus_req.ar.addr,
+                         dut.bus_req.ar.len, $time);
+            if (dut.bus_req.aw_valid && dut.bus_rsp.aw_ready)
+                $display("[BUS] AW id=%0d addr=%h len=%0d t=%0t",
+                         dut.bus_req.aw.id, dut.bus_req.aw.addr,
+                         dut.bus_req.aw.len, $time);
+            if (dut.bus_rsp.r_valid && dut.bus_req.r_ready)
+                $display("[BUS] R  id=%0d data=%h last=%b t=%0t",
+                         dut.bus_rsp.r.id, dut.bus_rsp.r.data,
+                         dut.bus_rsp.r.last, $time);
+            if (dut.bus_rsp.b_valid && dut.bus_req.b_ready)
+                $display("[BUS] B  id=%0d t=%0t", dut.bus_rsp.b.id, $time);
+        end
+    end
+
     // ---- progress heartbeat: sim time, DDR write count, kernel copy ----
     // markers (first/last word of the Image copy at 0x80200000..+0x3C2A00)
     longint unsigned hb_cnt = 0;
+    reg mmu_dump_done = 0;
     always @(posedge clk_sys) begin
         if (rst_n) begin
             hb_cnt++;
+            if (!mmu_dump_done &&
+                dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.satp_q.mode == 4'd8 &&
+                dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.satp_q[55:0] != '0) begin
+                mmu_dump_done <= 1'b1;
+                $display("[TB] MMU-on satp=%h pc=%h",
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.satp_q,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.pc_commit);
+                $display("[TB] ddr@803ce380..9f: %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x",
+                         dut.u_ddr_model.mem[32'h3ce380], dut.u_ddr_model.mem[32'h3ce381],
+                         dut.u_ddr_model.mem[32'h3ce382], dut.u_ddr_model.mem[32'h3ce383],
+                         dut.u_ddr_model.mem[32'h3ce384], dut.u_ddr_model.mem[32'h3ce385],
+                         dut.u_ddr_model.mem[32'h3ce386], dut.u_ddr_model.mem[32'h3ce387],
+                         dut.u_ddr_model.mem[32'h3ce388], dut.u_ddr_model.mem[32'h3ce389],
+                         dut.u_ddr_model.mem[32'h3ce38a], dut.u_ddr_model.mem[32'h3ce38b],
+                         dut.u_ddr_model.mem[32'h3ce38c], dut.u_ddr_model.mem[32'h3ce38d],
+                         dut.u_ddr_model.mem[32'h3ce38e], dut.u_ddr_model.mem[32'h3ce38f]);
+                $display("[TB] ddr@803ce3a0..bf: %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x",
+                         dut.u_ddr_model.mem[32'h3ce3a0], dut.u_ddr_model.mem[32'h3ce3a1],
+                         dut.u_ddr_model.mem[32'h3ce3a2], dut.u_ddr_model.mem[32'h3ce3a3],
+                         dut.u_ddr_model.mem[32'h3ce3a4], dut.u_ddr_model.mem[32'h3ce3a5],
+                         dut.u_ddr_model.mem[32'h3ce3a6], dut.u_ddr_model.mem[32'h3ce3a7],
+                         dut.u_ddr_model.mem[32'h3ce3a8], dut.u_ddr_model.mem[32'h3ce3a9],
+                         dut.u_ddr_model.mem[32'h3ce3aa], dut.u_ddr_model.mem[32'h3ce3ab],
+                         dut.u_ddr_model.mem[32'h3ce3ac], dut.u_ddr_model.mem[32'h3ce3ad],
+                         dut.u_ddr_model.mem[32'h3ce3ae], dut.u_ddr_model.mem[32'h3ce3af]);
+            end
             if (hb_cnt % 32'd500000 == 0)
-                $display("[HB] t=%0t ddr_w=%0d lastW=%h arv=%b rv=%b wfi=%b satpm=%0d pc=%h amo: preq=%b fwd=%b rdy=%b gnt=%b rvalid=%b",
-                         $time, ddr_w_cnt, dut.u_ddr_model.wr_addr_q,
-                         dut.slink2_out_req.ar_valid,
-                         dut.slink2_out_rsp.r_valid,
-                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.wfi_q,
+                $display("[HB] t=%0t ddr_w=%0d satpm=%0d pc=%h | uc_fsm=%0d ucop=%0h ucaddr=%h uc_v=%b | dcrd v/r=%b%b dcwr v/r=%b%b | axi ar v/r=%b%b aw=%b w=%b | amo=%0d/%0d/%0d/%0d",
+                         $time, ddr_w_cnt,
                          dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.satp_q.mode,
                          dut.i_cva6.i_cva6.i_cva6_pipeline.pc_commit,
-                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.ypb_amo_req_i.preq,
-                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.i_cva6_hpdcache_store_if_adapter.forward_amo,
-                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.i_cva6_hpdcache_store_if_adapter.hpdcache_req_ready_i,
-                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.i_cva6_hpdcache_store_if_adapter.hpdcache_req_valid_o,
-                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.i_cva6_hpdcache_store_if_adapter.ypb_amo_rsp_o.rvalid);
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.i_hpdcache.hpdcache_uc_i.uc_fsm_q,
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.i_hpdcache.uc_req_op,
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.i_hpdcache.uc_req_addr,
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.i_hpdcache.uc_req_valid,
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.dcache_read_valid,
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.dcache_read_ready,
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.dcache_write_valid,
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.dcache_write_ready,
+                         dut.cpu_req.ar_valid, dut.cpu_rsp.ar_ready,
+                         dut.cpu_req.aw_valid, dut.cpu_req.w_valid,
+                         dut.i_amo_emul.state_q,
+                         dut.i_amo_emul.ar_done_q,
+                         dut.i_amo_emul.aw_done_q,
+                         dut.i_amo_emul.w_done_q);
         end
     end
 
@@ -163,6 +216,34 @@ module tb_generic_soc;
             $display("[QSPI] start ctrl=%h addr=%h len=%h @%0t",
                      dut.u_qspi.ctrl_q, dut.u_qspi.addr_q_reg,
                      dut.u_qspi.len_q_reg, $time);
+    end
+
+    // TEMP: trace AXI transactions at the CVA6 port (id + addr) around the
+    // AMO stall: shows whether the UC read was issued and if a response came
+    logic ar_pend, aw_pend;
+    always @(posedge clk_sys) begin
+        if (rst_n) begin
+            if (dut.cpu_req.ar_valid && dut.cpu_rsp.ar_ready && !ar_pend) begin
+                ar_pend <= 1'b1;
+                $display("[AXI] AR id=%0d addr=%h len=%0d t=%0t", dut.cpu_req.ar.id,
+                         dut.cpu_req.ar.addr, dut.cpu_req.ar.len, $time);
+            end
+            if (!dut.cpu_req.ar_valid) ar_pend <= 1'b0;
+            if (dut.cpu_rsp.r_valid && dut.cpu_rsp.r.last) begin
+                ar_pend <= 1'b0;
+                $display("[AXI] R  id=%0d t=%0t", dut.cpu_rsp.r.id, $time);
+            end
+            if (dut.cpu_req.aw_valid && dut.cpu_rsp.aw_ready && !aw_pend) begin
+                aw_pend <= 1'b1;
+                $display("[AXI] AW id=%0d addr=%h atop=%h t=%0t", dut.cpu_req.aw.id,
+                         dut.cpu_req.aw.addr, dut.cpu_req.aw.atop, $time);
+            end
+            if (!dut.cpu_req.aw_valid) aw_pend <= 1'b0;
+            if (dut.cpu_rsp.b_valid) begin
+                aw_pend <= 1'b0;
+                $display("[AXI] B  id=%0d t=%0t", dut.cpu_rsp.b.id, $time);
+            end
+        end
     end
 
     // watch for the GPIO pattern the boot stub writes (0xAA)

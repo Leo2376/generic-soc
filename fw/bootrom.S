@@ -77,6 +77,54 @@ _start:
     jal     hexpw
     la      a0, nl_str
     jal     puts
+    /* ---- IALIGN=16 fetch test: 32-bit instrs at 2-mod-4 addresses ----
+     * The kernel contains auipc/amoor.d at 2-mod-4 addresses (legal RVC).
+     * A fetch bug there = the kernel dies in boot_cpu_init with an
+     * illegal-instruction whose mtval is the instruction shifted by 2. */
+    .align  2
+    c.nop                           /* pc becomes 4k+2 */
+1:  .option push
+    .option norvc
+    auipc   t0, 0                   /* 4-byte instr at 2-mod-4 */
+    .option pop
+    la      t1, 1b
+    beq     t0, t1, 2f
+    la      a0, auipc_bad
+    jal     puts
+    j       3f
+2:  la      a0, auipc_ok
+    jal     puts
+3:
+    li      a3, 0x20001200          /* test word in OC SRAM */
+    sw      zero, 0(a3)
+    li      a5, 0x55
+    .align  2
+    c.nop
+4:  .option push
+    .option norvc
+    amoor.d a4, a5, (a3)            /* AMO encoded at a 2-mod-4 address */
+    .option pop
+    lw      t0, 0(a3)
+    li      t1, 0x55
+    beq     a4, zero, 5f
+    j       6f
+5:  bne     t0, t1, 6f
+    la      a0, amo_ok
+    jal     puts
+    j       7f
+6:  la      a0, amo_bad
+    jal     puts
+    la      a0, sp_str
+    jal     puts
+    mv      a1, a4
+    jal     hexpw
+    la      a0, sp_str
+    jal     puts
+    lw      a1, 0(a3)
+    jal     hexpw
+    la      a0, nl_str
+    jal     puts
+7:
     j       load_kernel
 ddr_fail:
     la      a0, ddr_bad
@@ -514,6 +562,14 @@ sync_str:
     .ascii "flash@0x20: \0"
 exc_str:
     .ascii "TRAP mcause=\0"
+auipc_ok:
+    .ascii "align: auipc@2mod4 OK\n\0"
+auipc_bad:
+    .ascii "align: auipc@2mod4 BAD\n\0"
+amo_ok:
+    .ascii "align: amo@2mod4 OK\n\0"
+amo_bad:
+    .ascii "align: amo@2mod4 BAD\n\0"
 
     .section .dtb,"a",@progbits
     .incbin "n4ddr.dtb"

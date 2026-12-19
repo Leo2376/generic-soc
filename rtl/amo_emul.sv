@@ -80,7 +80,8 @@ module amo_emul #(
     S_PASS,       // pass-through
     S_CAP_W,      // capture AMO operand (W beat) after AW handshake
     S_READ,       // issue plain AR, wait R
-    S_WRITE,      // issue plain AW+W, wait B
+    S_WRITE,      // issue plain AW+W, wait acceptances
+    S_WAIT_B,     // drain the downstream B of the emulated write
     S_RSP_R,      // return R to master
     S_RSP_B       // return B to master
   } state_e;
@@ -96,7 +97,6 @@ module amo_emul #(
   logic                    ar_done_q;  // emulated AR accepted downstream
   logic                    aw_done_q;  // emulated AW accepted downstream
   logic                    w_done_q;   // emulated W accepted downstream
-  logic                    swallow_b_q;// absorb the downstream B of the emulated write
 
   logic is_store_atop;
   assign is_store_atop = (atop_q[5:4] == ATOP_STORE);
@@ -203,15 +203,6 @@ module amo_emul #(
         // Full pass-through: forward everything, copy responses back.
         mst_req_o  = slv_req_i;
         slv_resp_o = mst_resp_i;
-        if (swallow_b_q) begin
-          // Absorb the downstream B of the emulated write: the master
-          // already got our own B in S_RSP_B.
-          mst_req_o.b_ready = 1'b1;
-          slv_resp_o.b_valid = 1'b0;
-          if (mst_resp_i.b_valid) begin
-            state_d = S_PASS;  // flag cleared below
-          end
-        end
         if (is_atop) begin
           // Intercept: do not forward this AW downstream.
           mst_req_o.aw_valid  = 1'b0;
@@ -229,6 +220,11 @@ module amo_emul #(
 
       S_CAP_W: begin
         slv_resp_o.w_ready = 1'b1;
+        if (mst_resp_i.r_valid && (mst_resp_i.r.id != id_q)) begin
+          slv_resp_o.r_valid = 1'b1;
+          slv_resp_o.r       = mst_resp_i.r;
+          mst_req_o.r_ready  = slv_req_i.r_ready;
+        end
         if (slv_req_i.w_valid) begin
           state_d = S_READ;
         end
@@ -251,8 +247,15 @@ module amo_emul #(
             user:   '0,
             default: '0
         };
-        mst_req_o.r_ready = 1'b1;
-        if (mst_resp_i.r_valid) begin
+        if (mst_resp_i.r_valid && (mst_resp_i.r.id != id_q)) begin
+          // Foreign in-flight read response (e.g. an I$ refill racing
+          // with the AMO): forward it to the core untouched, do NOT
+          // consume it as the AMO's old-data response.
+          slv_resp_o.r_valid = 1'b1;
+          slv_resp_o.r       = mst_resp_i.r;
+          mst_req_o.r_ready  = slv_req_i.r_ready;
+        end else if (mst_resp_i.r_valid) begin
+          mst_req_o.r_ready = 1'b1;
           state_d = S_WRITE;
         end
       end
@@ -260,6 +263,11 @@ module amo_emul #(
       S_WRITE: begin
         // AW and W handshakes complete independently (the downstream
         // width converter accepts the channels at different times).
+        if (mst_resp_i.r_valid && (mst_resp_i.r.id != id_q)) begin
+          slv_resp_o.r_valid = 1'b1;
+          slv_resp_o.r       = mst_resp_i.r;
+          mst_req_o.r_ready  = slv_req_i.r_ready;
+        end
         mst_req_o.aw_valid = !aw_done_q;
         mst_req_o.aw = '{
             id:     id_q,
@@ -285,6 +293,22 @@ module amo_emul #(
             default: '0
         };
         if (aw_done_q && w_done_q) begin
+          state_d = S_WAIT_B;
+        end
+      end
+
+      // Drain the downstream B of the emulated write BEFORE answering
+      // the master: the width converter keeps at most one outstanding
+      // write; leaving its B undelivered would deadlock the next
+      // emulated AMO's AW behind it (observed in sim).
+      S_WAIT_B: begin
+        if (mst_resp_i.b_valid && (mst_resp_i.b.id != id_q)) begin
+          // Foreign write response: forward to the core.
+          slv_resp_o.b_valid = 1'b1;
+          slv_resp_o.b       = mst_resp_i.b;
+          mst_req_o.b_ready  = slv_req_i.b_ready;
+        end else if (mst_resp_i.b_valid) begin
+          mst_req_o.b_ready = 1'b1;
           state_d = S_RSP_R;
         end
       end
@@ -338,19 +362,8 @@ module amo_emul #(
       ar_done_q  <= 1'b0;
       aw_done_q  <= 1'b0;
       w_done_q   <= 1'b0;
-      swallow_b_q<= 1'b0;
     end else begin
       state_q <= state_d;
-
-      // swallow flag: clear once the downstream B has been absorbed
-      if (state_q == S_PASS && swallow_b_q && mst_resp_i.b_valid) begin
-        swallow_b_q <= 1'b0;
-      end
-
-      // set swallow flag when the emulated sequence finishes
-      if (state_q == S_WRITE && aw_done_q && w_done_q) begin
-        swallow_b_q <= 1'b1;
-      end
 
       // track downstream AW/W acceptance of the emulated write
       if (state_q == S_WRITE) begin
@@ -399,6 +412,29 @@ module amo_emul #(
         assert (lane_end <= 4'd8)
           else $fatal(1, "amo_emul: AMO lane crosses word boundary");
       end
+    end
+  end
+  always_ff @(posedge clk_i) begin
+    if (rst_ni) begin
+      if (state_q != state_d)
+        $display("[AMO] %0d->%0d atop=%h t=%0t", state_q, state_d, atop_q, $time);
+      if (slv_req_i.aw_valid && slv_resp_o.aw_ready)
+        $display("[AMO] AW acc id=%0d addr=%h atop=%h t=%0t",
+                 slv_req_i.aw.id, slv_req_i.aw.addr, slv_req_i.aw.atop, $time);
+      if (mst_req_o.ar_valid && mst_resp_i.ar_ready)
+        $display("[AMO] AR issue addr=%h t=%0t", mst_req_o.ar.addr, $time);
+      if (mst_resp_i.r_valid && mst_req_o.r_ready)
+        $display("[AMO] R recv data=%h t=%0t", mst_resp_i.r.data, $time);
+      if (mst_req_o.aw_valid && mst_resp_i.aw_ready)
+        $display("[AMO] AW issue t=%0t", $time);
+      if (mst_req_o.w_valid && mst_resp_i.w_ready)
+        $display("[AMO] W issue data=%h t=%0t", mst_req_o.w.data, $time);
+      if (mst_resp_i.b_valid && mst_req_o.b_ready)
+        $display("[AMO] B drain t=%0t", $time);
+      if (slv_resp_o.r_valid && slv_req_i.r_ready)
+        $display("[AMO] R send data=%h t=%0t", slv_resp_o.r.data, $time);
+      if (slv_resp_o.b_valid && slv_req_i.b_ready)
+        $display("[AMO] B send t=%0t", $time);
     end
   end
   // pragma translate_on

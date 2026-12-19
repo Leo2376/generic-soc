@@ -10,15 +10,21 @@ CROSS="${CROSS:-riscv64-unknown-elf-}"
 DTS="${DTS:-$ROOT/sw/n4ddr.dts}"
 # GENERIC_SOC_SIM_QUAD=1 -> sim-only ROM: quad fast-read (0x6B) for the
 # verilator run (TB flash model QU_EN=1). Real flash keeps x1 (QU bit 0).
+# GENERIC_SOC_DEBUG_TRAP=1 -> medeleg=0: kernel exceptions are reported on
+# the UART (mcause/mepc/mtval + hang) instead of delegated to S-mode.
 EXTRA_DEFS=""
 if [ "${GENERIC_SOC_SIM_QUAD:-0}" = "1" ]; then
-    EXTRA_DEFS="-DGENERIC_SOC_SIM_QUAD"
+    EXTRA_DEFS="$EXTRA_DEFS -DGENERIC_SOC_SIM_QUAD"
+fi
+if [ "${GENERIC_SOC_DEBUG_TRAP:-0}" = "1" ]; then
+    EXTRA_DEFS="$EXTRA_DEFS -DGENERIC_SOC_DEBUG_TRAP"
 fi
 if command -v dtc >/dev/null; then
     dtc -I dts -O dtb -o "$FW/n4ddr.dtb" "$DTS"
 fi
 
 "${CROSS}gcc" -march=rv64imac_zicsr_zifencei -mabi=lp64 -nostdlib -nostartfiles \
+    -fno-pie -no-pie -Wl,--build-id=none \
     -I "$FW" $EXTRA_DEFS \
     -T "$FW/bootrom.ld" -o "$FW/bootrom.elf" "$FW/bootrom.S"
 "${CROSS}objcopy" -O binary "$FW/bootrom.elf" "$FW/bootrom.bin"
