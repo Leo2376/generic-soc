@@ -109,14 +109,19 @@ module amo_emul #(
 
   // ---- lane selection --------------------------------------------------
   // Byte offset of the AMO lane within the 8-byte word, and lane width
-  // in bytes.
+  // in bytes.  MUST use the CAPTURED addr_q/size_q (not the live
+  // slv_req_i.aw): during S_READ/S_WRITE the core may present a
+  // different AW, and using the live value would change the lane
+  // offset mid-operation -- reading/writing the wrong 32-bit lane
+  // (observed as deterministic refcount_t "addition on 0" in
+  // alloc_mnt_ns during Linux boot).
   logic [2:0] lane_off;   // starting byte (multiple of lane width)
   logic [3:0] lane_bytes;
   always_comb begin
-    unique case (slv_req_i.aw.size[1:0])
-      2'b00: begin lane_off = slv_req_i.aw.addr[2:0];            lane_bytes = 4'd1; end
-      2'b01: begin lane_off = {slv_req_i.aw.addr[2:1], 1'b0};    lane_bytes = 4'd2; end
-      2'b10: begin lane_off = {slv_req_i.aw.addr[2], 2'b00};     lane_bytes = 4'd4; end
+    unique case (size_q[1:0])
+      2'b00: begin lane_off = addr_q[2:0];            lane_bytes = 4'd1; end
+      2'b01: begin lane_off = {addr_q[2:1], 1'b0};    lane_bytes = 4'd2; end
+      2'b10: begin lane_off = {addr_q[2], 2'b00};     lane_bytes = 4'd4; end
       default: begin lane_off = 3'd0; lane_bytes = 4'd8; end
     endcase
   end
@@ -220,6 +225,12 @@ module amo_emul #(
         if (is_atop) begin
           // Intercept: do not forward this AW downstream.
           mst_req_o.aw_valid  = 1'b0;
+          // CRITICAL: also suppress W — otherwise the AMO's write data
+          // leaks downstream with no matching AW, corrupting the
+          // downstream slave's write buffer and causing subsequent
+          // plain writes to be lost (observed as refcount_t
+          // "addition on 0" in alloc_mnt_ns during Linux boot).
+          mst_req_o.w_valid   = 1'b0;
           // Accept AW and W immediately (CVA6's adapter presents both
           // and waits for aw_ready & w_ready for single-beat AMOs).
           slv_resp_o.aw_ready = 1'b1;
