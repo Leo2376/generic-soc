@@ -394,35 +394,10 @@ sbi_timer_rearm:
     j       sbi_ret
 
 sbi_exc:
-    /* only ecall-from-S (mcause 9) handled */
-#ifdef GENERIC_SOC_DEBUG_TRAP
-    /* DEBUG build: report any non-SBI exception (mcause/mepc/mtval) on the
-     * UART and hang, instead of silently skipping it (mepc += 4). With
-     * medeleg = 0 every kernel exception lands here, so an early kernel
-     * trap (which would otherwise spin silently in .Lsecondary_park)
-     * becomes visible on the console. */
-    li      t1, 9
-    beq     t0, t1, 6f
-    la      a0, exc_str
-    jal     puts
-    csrr    a1, mcause
-    jal     hexpw
-    la      a0, sp_str
-    jal     puts
-    csrr    a1, mepc
-    jal     hexpw
-    la      a0, sp_str
-    jal     puts
-    csrr    a1, mtval
-    jal     hexpw
-    la      a0, nl_str
-    jal     puts
-    j       hang
-6:
-#endif
     li      t1, 9
     bne     t0, t1, sbi_ret
-    /* a7 = extension, a6 = function */
+    /* a7 = extension, a6 = function. a7==0 = legacy set_timer (v0.1) */
+    beqz    a7, sbi_time
     li      t1, 0x10                /* BASE */
     beq     a7, t1, sbi_base
     li      t1, 0x54494D45          /* TIME */
@@ -438,17 +413,41 @@ sbi_exc:
     li      a0, -2                  /* NOT_SUPPORTED */
     j       sbi_ret
 sbi_base:
-    beqz    a6, 1f                  /* fid 1: impl id 0 */
-    li      a0, 0
+    beqz    a6, 1f                  /* fid 0: spec version */
+    li      t1, 3
+    beq     a6, t1, 2f              /* fid 3: probe extension */
+    li      a0, 0                   /* fid 1-4: impl id/vendor/arch = 0 */
     li      a1, 0
     j       sbi_ret
-1:  li      a0, 2                   /* fid 0: spec version 2.0 */
+1:  li      a0, 0                   /* fid 0: spec version v2.0 */
+    li      a1, 2
+    j       sbi_ret                 /* MUST jump: falling through into
+                                     * sbi_time clobbers a0/a1 with the
+                                     * timer return values (0,0), which
+                                     * made the kernel detect SBI v0.1. */
+2:  /* fid 3: PROBE_EXTENSION, a0 = ext ID; return a1=1 if supported */
+    li      t1, 0x54494D45          /* TIME */
+    beq     a0, t1, 3f
+    li      t1, 0x735049            /* IPI */
+    beq     a0, t1, 3f
+    li      t1, 0x52464E43          /* RFNC */
+    beq     a0, t1, 3f
+    li      t1, 0x53525354          /* SRST */
+    beq     a0, t1, 3f
+    li      a0, 0                   /* not supported */
+    li      a1, 0
+    j       sbi_ret
+3:  li      a0, 0                   /* supported */
+    li      a1, 1
     j       sbi_ret
 sbi_time:
-    /* deadline (64-bit) in a0/a1; stash and arm the M timer */
+    /* deadline (64-bit) in a0 (arg0); stash and arm the M timer.
+     * NOTE: the kernel passes the full 64-bit deadline in a0, with a1=0
+     * (arg1). Store a0[31:0] as lo and a0[63:32] as hi -- NOT a1. */
     li      t2, 0x20001004
-    sw      a0, 0(t2)
-    sw      a1, 4(t2)
+    sw      a0, 0(t2)               /* deadline lo = a0[31:0] */
+    srli    t1, a0, 32
+    sw      t1, 4(t2)               /* deadline hi = a0[63:32] */
     li      t2, 0x02000000      /* CLINT */
     lw      t3, 0(t2)           /* mtime lo */
     lw      t4, 4(t2)           /* mtime hi */
@@ -460,6 +459,8 @@ sbi_time:
     bltu    t3, t5, 2f
 1:  li      t0, 32              /* deadline passed: inject STIP now */
     csrs    mip, t0
+    li      a0, 0               /* v0.2 return: error=0 */
+    li      a1, 0
     j       sbi_ret
 2:  li      t0, 0x02000008      /* mtimecmp */
     sw      t5, 0(t0)
@@ -471,6 +472,8 @@ sbi_time:
                                  * retract the pending timer IRQ; otherwise
                                  * the first injected STIP storm forever */
     csrc    mip, t0
+    li      a0, 0               /* v0.2 return: error=0 */
+    li      a1, 0
     j       sbi_ret
 sbi_putchar:
     mv      a1, a0
@@ -571,6 +574,10 @@ sp_str:
     .ascii " \0"
 sync_str:
     .ascii "flash@0x20: \0"
+dbg_at:
+    .ascii "@\0"
+dbg_colon:
+    .ascii ":\0"
 exc_str:
     .ascii "TRAP mcause=\0"
 auipc_ok:
