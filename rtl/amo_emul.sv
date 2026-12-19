@@ -268,10 +268,15 @@ module amo_emul #(
 
       S_READ: begin
         // Issue ONE AR (valid dropped after ar_ready), then wait for R.
+        // Address MUST be 8-byte aligned: the lane extraction
+        // (old_lane = old_now >> lane_off*8) assumes the read data
+        // starts at the aligned word base.  An unaligned AR would
+        // return a shifted word and corrupt the lane value (and the
+        // subsequent write-back would hit the wrong bytes).
         mst_req_o.ar_valid = !ar_done_q;
         mst_req_o.ar = '{
             id:     id_q,
-            addr:   addr_q,
+            addr:   {addr_q[AxiAddrWidth-1:3], 3'b000},
             len:    8'b0,
             size:   3'b11,           // full 64-bit word
             burst:  BURST_INCR,
@@ -307,7 +312,7 @@ module amo_emul #(
         mst_req_o.aw_valid = !aw_done_q;
         mst_req_o.aw = '{
             id:     id_q,
-            addr:   addr_q,
+            addr:   {addr_q[AxiAddrWidth-1:3], 3'b000},  // 8-byte aligned (see AR)
             len:    8'b0,
             size:   3'b11,
             burst:  BURST_INCR,
