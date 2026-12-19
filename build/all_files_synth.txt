@@ -476,6 +476,7 @@
 /home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/fpga-support/rtl/AsyncThreePortRam.sv
 /home/leo/prj/github/generic-soc/deps/cva6/corev_apu/src/ariane.sv
 /home/leo/prj/github/generic-soc/rtl/generic_soc_pkg.sv
+/home/leo/prj/github/generic-soc/rtl/amo_emul.sv
 /home/leo/prj/github/generic-soc/rtl/axi_lite_decoder.sv
 /home/leo/prj/github/generic-soc/rtl/axi_lite_to_apb.sv
 /home/leo/prj/github/generic-soc/rtl/axi_ram_model.sv

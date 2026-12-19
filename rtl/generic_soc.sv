@@ -217,6 +217,31 @@ module generic_soc
     soc_axi_req_t  bus_req;
     soc_axi_resp_t bus_rsp;
 
+    // ------------------------------------------------------------------
+    // AXI5 ATOP (RISC-V AMO) emulation. The downstream path (downsizer,
+    // serial link, DDR) has no AXI5 atomic support: the core hangs
+    // forever on the first AMO (kernel's amoor.d in set_cpu_online)
+    // because the expected R(old data) response never comes back.
+    // See rtl/amo_emul.sv for the read-modify-write emulation contract.
+    // ------------------------------------------------------------------
+    soc_axi64_req_t  cpu64_req;
+    soc_axi64_resp_t cpu64_rsp;
+
+    amo_emul #(
+        .axi_req_t    ( soc_axi64_req_t  ),
+        .axi_resp_t   ( soc_axi64_resp_t ),
+        .AxiIdWidth   ( AxiIdWidthSoC    ),
+        .AxiAddrWidth ( AxiAddrWidthSoC  ),
+        .AxiDataWidth ( AxiDataWidth64   )
+    ) i_amo_emul (
+        .clk_i      ( clk_sys_i  ),
+        .rst_ni     ( rst_sys_ni ),
+        .slv_req_i  ( cpu_req64  ),
+        .slv_resp_o ( cpu_rsp64  ),
+        .mst_req_o  ( cpu64_req  ),
+        .mst_resp_i ( cpu64_rsp  )
+    );
+
     axi_dw_downsizer #(
         .AxiAddrWidth        ( AxiAddrWidthSoC ),
         .AxiIdWidth          ( AxiIdWidthSoC   ),
@@ -236,8 +261,8 @@ module generic_soc
     ) i_dw_downsizer (
         .clk_i      ( clk_sys_i  ),
         .rst_ni     ( rst_sys_ni ),
-        .slv_req_i  ( cpu_req64  ),
-        .slv_resp_o ( cpu_rsp64  ),
+        .slv_req_i  ( cpu64_req  ),
+        .slv_resp_o ( cpu64_rsp  ),
         .mst_req_o  ( bus_req    ),
         .mst_resp_i ( bus_rsp    )
     );
@@ -424,7 +449,7 @@ module generic_soc
     // DDR2 MIG (both in the ui_clk / clk_link2_i domain).
 `ifdef GENERIC_SOC_SIM
     axi_ram_model #(
-        .NUM_WORDS (1 << 22)  // 16 MB
+        .NUM_WORDS (1 << 27)  // 128 MB, as the real DDR2
     ) u_ddr_model (
         .clk_i  (clk_link2_i),
         .rst_ni (rst_link2_ni),
