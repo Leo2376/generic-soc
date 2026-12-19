@@ -169,7 +169,7 @@ module tb_generic_soc;
                          dut.u_ddr_model.mem[32'h3ce3ae], dut.u_ddr_model.mem[32'h3ce3af]);
             end
             if (hb_cnt % 32'd500000 == 0)
-                $display("[HB] t=%0t ddr_w=%0d satpm=%0d pc=%h | uc_fsm=%0d ucop=%0h ucaddr=%h uc_v=%b | dcrd v/r=%b%b dcwr v/r=%b%b | axi ar v/r=%b%b aw=%b w=%b | amo=%0d/%0d/%0d/%0d",
+                $display("[HB] t=%0t ddr_w=%0d satpm=%0d pc=%h | uc_fsm=%0d ucop=%0h ucaddr=%h uc_v=%b | dcrd v/r=%b%b dcwr v/r=%b%b | axi ar v/r=%b%b aw=%b w=%b | amo=%0d/%0d/%0d/%0d | sc=%h sepc=%h stval=%h",
                          $time, ddr_w_cnt,
                          dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.satp_q.mode,
                          dut.i_cva6.i_cva6.i_cva6_pipeline.pc_commit,
@@ -186,7 +186,10 @@ module tb_generic_soc;
                          dut.i_amo_emul.state_q,
                          dut.i_amo_emul.ar_done_q,
                          dut.i_amo_emul.aw_done_q,
-                         dut.i_amo_emul.w_done_q);
+                         dut.i_amo_emul.w_done_q,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.scause_q,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.sepc_q,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.stval_q);
         end
     end
 

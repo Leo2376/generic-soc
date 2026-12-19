@@ -144,6 +144,7 @@ module generic_soc
         .irq_i         ( irq_levels ),
         .ipi_i         ( ipi        ),
         .time_irq_i    ( time_irq   ),
+        .time_val_i    ( mtime      ),
         .rvfi_probes_o ( /* rvfi off in bring-up */ ),
         .debug_req_i   ( 1'b0       ),
         .noc_req_o     ( cpu_req    ),
