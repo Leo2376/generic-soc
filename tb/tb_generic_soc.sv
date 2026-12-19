@@ -122,11 +122,39 @@ module tb_generic_soc;
         if (rst_n) begin
             hb_cnt++;
             if (hb_cnt % 32'd500000 == 0)
-                $display("[HB] t=%0t ddr_w=%0d kfirst=%h klast=%h",
-                         $time, ddr_w_cnt, memw[32'h200000],
-                         memw[(32'h200000 + (32'h3C2A00 >> 2))]);
+                $display("[HB] t=%0t ddr_w=%0d lastW=%h arv=%b rv=%b wfi=%b satpm=%0d pc=%h amo: preq=%b fwd=%b rdy=%b gnt=%b rvalid=%b",
+                         $time, ddr_w_cnt, dut.u_ddr_model.wr_addr_q,
+                         dut.slink2_out_req.ar_valid,
+                         dut.slink2_out_rsp.r_valid,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.wfi_q,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.csr_regfile_i.satp_q.mode,
+                         dut.i_cva6.i_cva6.i_cva6_pipeline.pc_commit,
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.ypb_amo_req_i.preq,
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.i_cva6_hpdcache_store_if_adapter.forward_amo,
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.i_cva6_hpdcache_store_if_adapter.hpdcache_req_ready_i,
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.i_cva6_hpdcache_store_if_adapter.hpdcache_req_valid_o,
+                         dut.i_cva6.i_cva6.gen_cache_subsystem.i_cache_subsystem.i_dcache.i_cva6_hpdcache_store_if_adapter.ypb_amo_rsp_o.rvalid);
         end
     end
+
+    // sim-only kernel preload: the boot ROM's 4 MB QSPI copy is validated on
+    // hardware (32 s); skip it in sim (the ROM's polling loop would burn
+    // hours) and place the Image at 0x80200000 directly.
+`ifdef KERNEL_HEX_FILE
+    initial begin
+        $readmemh(`KERNEL_HEX_FILE, dut.u_ddr_model.mem, 32'h200000);
+        $display("[TB] kernel preloaded: %h %h %h %h",
+                 dut.u_ddr_model.mem[32'h200000], dut.u_ddr_model.mem[32'h200001],
+                 dut.u_ddr_model.mem[32'h200002], dut.u_ddr_model.mem[32'h200003]);
+    end
+`endif
+
+    // sim-only kernel preload: the boot ROM's 4 MB QSPI copy is validated on
+    // hardware (32 s); skip it in sim (the ROM's polling loop would burn
+    // hours) and place the Image at 0x80200000 directly.
+`ifdef KERNEL_HEX_FILE
+    initial $readmemh(`KERNEL_HEX_FILE, dut.u_ddr_model.mem, 32'h200000);
+`endif
 
     // TEMP: trace QSPI transfer starts (CTRL register writes) -- shows each
     // qspi_read call (addr/len) and whether the copy is advancing at all

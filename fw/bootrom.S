@@ -245,9 +245,11 @@ trampoline:
     li      t0, 0xB1FF
     csrw    medeleg, t0
 #ifdef GENERIC_SOC_DEBUG_TRAP
-    /* DEBUG build: delegate NO exceptions, so every kernel exception
-     * lands in the ROM handler and is reported (see sbi_exc). */
-    csrw    medeleg, zero
+    /* DEBUG build: delegate ONLY the instruction page fault (bit 12, used
+     * by the kernel's MMU trampoline); every other kernel exception lands
+     * in the ROM handler and is reported (see sbi_exc). */
+    li      t0, 0x1000
+    csrw    medeleg, t0
 #endif
 
     /* SBI trap vector */
