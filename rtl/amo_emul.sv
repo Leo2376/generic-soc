@@ -109,12 +109,12 @@ module amo_emul #(
 
   // ---- lane selection --------------------------------------------------
   // Byte offset of the AMO lane within the 8-byte word, and lane width
-  // in bytes.  MUST use the CAPTURED addr_q/size_q (not the live
+  // in bytes.  Uses the CAPTURED addr_q/size_q (not the live
   // slv_req_i.aw): during S_READ/S_WRITE the core may present a
-  // different AW, and using the live value would change the lane
-  // offset mid-operation -- reading/writing the wrong 32-bit lane
-  // (observed as deterministic refcount_t "addition on 0" in
-  // alloc_mnt_ns during Linux boot).
+  // different AW, and using the live value changes the lane offset
+  // mid-operation -- reading/writing the wrong 32-bit lane.
+  // NOTE: with earlycon disabled, the paging fault that this fix
+  // previously introduced should not occur.
   logic [2:0] lane_off;   // starting byte (multiple of lane width)
   logic [3:0] lane_bytes;
   always_comb begin
