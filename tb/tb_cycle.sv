@@ -29,7 +29,6 @@ module tb_cycle (
     generic_soc #(.QspiSckDiv(2)) dut (
         .clk_sys_i(clk_sys), .rst_sys_ni(rst_n),
         .clk_link2_i(clk_link2), .rst_link2_ni(rst_n),
-        .ddr_req_o(ddr_req), .ddr_rsp_i(ddr_rsp),
         .uart_rx_i(uart_rx), .uart_tx_o(uart_tx), .uart_irq_o(uart_irq),
         .gpio_io(gpio), .qspi_cs_o(qspi_cs), .qspi_sclk_o(qspi_sclk),
         .qspi_dq_io(qspi_dq), .eth_ref_clk_i(eth_refclk), .eth_refclk_o(),
@@ -49,7 +48,7 @@ module tb_cycle (
     assign ddr_rsp = '0;
 
 `ifdef KERNEL_HEX_FILE
-    initial $readmemh(`KERNEL_HEX_FILE, dut.u_ddr_model.mem, 32'h200000);
+    initial $readmemh(`KERNEL_HEX_FILE, dut.u_core.u_ddr_model.mem, 32'h200000);
 `endif
 
     longint unsigned cycle_count = 0;
@@ -73,15 +72,15 @@ module tb_cycle (
                 dut.bus_req.ar.addr >= 32'h0086b000 && dut.bus_req.ar.addr <= 32'h0086d000)
                 $display("[BUSAR] addr=%h size=%0d len=%0d id=%0d", dut.bus_req.ar.addr,
                          dut.bus_req.ar.size, dut.bus_req.ar.len, dut.bus_req.ar.id);
-            if (dut.ddr_req.ar_valid && dut.ddr_rsp.ar_ready &&
-                dut.ddr_req.ar.addr >= 32'h0086b000 && dut.ddr_req.ar.addr <= 32'h0086d000)
-                $display("[DDRAR] addr=%h size=%0d len=%0d id=%0d", dut.ddr_req.ar.addr,
-                         dut.ddr_req.ar.size, dut.ddr_req.ar.len, dut.ddr_req.ar.id);
-            if (dut.ddr_rsp.r_valid && dut.ddr_req.r_ready &&
-                dut.u_ddr_model.rd_addr_q >= 32'h0086b000 &&
-                dut.u_ddr_model.rd_addr_q <= 32'h0086d000)
-                $display("[DDRR] data=%h id=%0d last=%b ar=%h", dut.ddr_rsp.r.data,
-                         dut.ddr_rsp.r.id, dut.ddr_rsp.r.last, dut.u_ddr_model.rd_addr_q);
+            if (dut.u_core.ddr_req.ar_valid && dut.u_core.ddr_rsp.ar_ready &&
+                dut.u_core.ddr_req.ar.addr >= 32'h0086b000 && dut.u_core.ddr_req.ar.addr <= 32'h0086d000)
+                $display("[DDRAR] addr=%h size=%0d len=%0d id=%0d", dut.u_core.ddr_req.ar.addr,
+                         dut.u_core.ddr_req.ar.size, dut.u_core.ddr_req.ar.len, dut.u_core.ddr_req.ar.id);
+            if (dut.u_core.ddr_rsp.r_valid && dut.u_core.ddr_req.r_ready &&
+                dut.u_core.u_ddr_model.rd_addr_q >= 32'h0086b000 &&
+                dut.u_core.u_ddr_model.rd_addr_q <= 32'h0086d000)
+                $display("[DDRR] data=%h id=%0d last=%b ar=%h", dut.u_core.ddr_rsp.r.data,
+                         dut.u_core.ddr_rsp.r.id, dut.u_core.ddr_rsp.r.last, dut.u_core.u_ddr_model.rd_addr_q);
             if (dut.cpu_req.aw_valid && dut.cpu_rsp.aw_ready &&
                 dut.cpu_req.aw.addr[31:0] >= 32'h0086b000 &&
                 dut.cpu_req.aw.addr[31:0] <= 32'h0086d000)
