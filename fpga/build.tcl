@@ -31,6 +31,7 @@ add_files -fileset sources_1 "$script_dir/$top.sv"
 # synth run dir otherwise and silently produces an empty ROM).
 set_property verilog_define [list \
     ROM_HEX_FILE="$repo/fw/rom.hex" \
+    PULP_USE_LRSC=1 \
 ] [current_fileset]
 # keep the dependency-ordered list; do not let Vivado re-sort/prune it
 set_property source_mgmt_mode DisplayOnly [current_project]

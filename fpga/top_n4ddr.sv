@@ -73,7 +73,7 @@ module top_n4ddr
         .CLKIN1_PERIOD      (10.000),
         .CLKFBOUT_MULT_F    (6.000),   // 100 -> 600 MHz VCO
         .DIVCLK_DIVIDE      (1),
-        .CLKOUT0_DIVIDE_F   (18.000),  // -> 33.33 MHz
+        .CLKOUT0_DIVIDE_F   (20.000),  // -> 30 MHz
         .CLKOUT1_DIVIDE     (3),       // -> 200 MHz (MIG clk_ref)
         .CLKOUT2_DIVIDE     (12),      // -> 50 MHz (RMII reference clock)
         .CLKFBOUT_PHASE     (0.0)
@@ -132,6 +132,7 @@ module top_n4ddr
     logic [63:0]   mtime;
     logic          qspi_sclk;     // from the SoC, into STARTUPE2 (CCLK)
     logic          qspi_busy;     // three-state CCLK when the engine idles
+    logic          dbg_shim_aw_s, dbg_shim_aw_m, dbg_shim_b_m, dbg_p0_aw;
 
     generic_soc u_soc (
         .clk_sys_i    (clk_sys),
@@ -166,7 +167,11 @@ module top_n4ddr
         .dbg_ddr_aw_hs  (dbg_ddr_aw),
         .dbg_ddr_w_last (dbg_ddr_wl),
         .dbg_ddr_b_hs   (dbg_ddr_b),
-        .dbg_ddr1_r_hs  (dbg_ddr_r)
+        .dbg_ddr1_r_hs  (dbg_ddr_r),
+        .dbg_shim_aw_s  (dbg_shim_aw_s),
+        .dbg_shim_aw_m  (dbg_shim_aw_m),
+        .dbg_shim_b_m   (dbg_shim_b_m),
+        .dbg_p0_aw_hs   (dbg_p0_aw)
     );
 
     // ------------------------------------------------------------------
@@ -396,13 +401,35 @@ module top_n4ddr
     assign led[6] = ddr_b_seen;
     assign led[7] = ddr_r_seen;
 
-    // GPIO mirror on LEDs 15:8 (drive with the output latch value)
+    // GPIO mirror on LEDs 11:8 (drive with the output latch value)
     logic [7:0] gpio_out_mirror;
     logic [7:0] gpio_oe_mirror;
     always_ff @(posedge clk_sys) begin
         gpio_out_mirror <= u_soc.u_gpio.out_q;
         gpio_oe_mirror  <= u_soc.u_gpio.oe_q;
     end
-    assign led[15:8] = gpio_oe_mirror & gpio_out_mirror;
+    assign led[11:8] = gpio_oe_mirror & gpio_out_mirror;
+
+    // sticky write-path ladder on LEDs 15:12 (clk_sys domain):
+    // 15: amo shim slave AW handshake (CVA6 store accepted by shim)
+    // 14: amo shim master AW handshake (shim AW accepted downstream)
+    // 13: demux DDR-port AW handshake (AW accepted into serial link)
+    // 12: amo shim slave B handshake (a write B response returned to core)
+    logic st_aw_s, st_aw_m, st_p0_aw, st_b_s;
+    always_ff @(posedge clk_sys or negedge rst_sys_n) begin
+        if (!rst_sys_n) begin
+            st_aw_s <= 1'b0; st_aw_m <= 1'b0;
+            st_p0_aw <= 1'b0; st_b_s <= 1'b0;
+        end else begin
+            if (dbg_shim_aw_s) st_aw_s <= 1'b1;
+            if (dbg_shim_aw_m) st_aw_m <= 1'b1;
+            if (dbg_p0_aw)     st_p0_aw <= 1'b1;
+            if (dbg_shim_b_m)  st_b_s <= 1'b1;
+        end
+    end
+    assign led[15] = st_aw_s;
+    assign led[14] = st_aw_m;
+    assign led[13] = st_p0_aw;
+    assign led[12] = st_b_s;
 
 endmodule

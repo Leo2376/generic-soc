@@ -122,7 +122,7 @@ module plic_min #(
             end
             case (awaddr_q[23:0])
                 24'h20_0000: th_m_q <= wdata_i[2:0];
-                24'h20_0800: th_s_q <= wdata_i[2:0];
+                24'h20_1000: th_s_q <= wdata_i[2:0];
                 default: ;
             endcase
             // enables: context 0 at 0x2000, context 1 at 0x2080 (per spec
@@ -142,7 +142,7 @@ module plic_min #(
         case (araddr_q[23:0])
             24'h20_0000: rdata_mux = {29'b0, th_m_q};
             24'h20_0004: rdata_mux = {29'b0, claim_m_re ? best_m : claim_m_q};
-            24'h20_0800: rdata_mux = {29'b0, th_s_q};
+            24'h20_1000: rdata_mux = {29'b0, th_s_q};
             24'h20_1004: rdata_mux = {29'b0, claim_s_re ? best_s : claim_s_q};
             default: ;
         endcase

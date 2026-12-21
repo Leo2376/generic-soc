@@ -24,3 +24,11 @@ sw/linux-6.12.47/
 sw/kernel-headers/
 sw/flash.hex
 sw/test_kernel.bin
+obj_*/
+build/obj_*/
+fpga/build/
+sw/busybox-build/
+sw/linux-build/
+sw/linux-6.12.47/
+*.log
+sw/linux.tar.xz

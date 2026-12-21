@@ -38,7 +38,11 @@ _start:
      * it never exercised a real DDR write burst (cache eviction); 32 KB
      * >> 16 KB cache forces evictions and read-back misses. */
     li      t3, 0                   /* index */
-    li      t4, 8192                /* words: 32 KB */
+#ifdef GENERIC_SOC_SIM_QUAD
+    li      t4, 16                  /* short smoke test in Verilator */
+#else
+    li      t4, 8192                /* words: 32 KB on hardware */
+#endif
     li      t2, 0x80010000
 1:  slli    t6, t3, 2
     add     t5, t2, t6
@@ -306,7 +310,10 @@ trampoline:
     li      t0, -1
     csrw    mcounteren, t0
 
-    /* SBI trap vector */
+    /* SBI trap vector and scratch base.  mscratch preserves the interrupted
+     * t6 while the handler uses t6 as its OC SRAM base register. */
+    li      t0, 0x20001100
+    csrw    mscratch, t0
     la      t0, sbi_handler
     csrw    mtvec, t0
 
@@ -341,24 +348,32 @@ hang:
     j       hang
 
 /* SBI: M-mode trap handler (mtvec, direct mode).
- * Saves/restores t0-t6, a0, a1 to the OC SRAM scratch area.
+ * Saves/restores t0-t5, a0-a2 to the OC SRAM scratch area.  The interrupted
+ * t6 is kept in mscratch while t6 is the scratch base register.  This is
+ * required for transparent timer interrupts: clobbering t6 here otherwise
+ * corrupts kernels that are using it as a memcpy/memset destination.
  * MUST stay 4-byte aligned: mtvec[1:0] is the trap mode -- an unaligned
  * address makes it nonzero (e.g. 2 = vectored), and the vectored base
  * then points at an arbitrary word of the ROM. */
     .align 2
 sbi_handler:
-    /* save the caller's t0 first: csrr t0, mepc would clobber it */
-    li      t6, 0x20001100
-    sw      t0, 0(t6)
-    sw      t1, 4(t6)
-    sw      t2, 8(t6)
-    sw      t3, 12(t6)
-    sw      t4, 16(t6)
-    sw      t5, 20(t6)
-    sw      a0, 24(t6)
-    sw      a1, 28(t6)
+    /* Atomically replace t6 with the scratch base and save its old value in
+     * mscratch.  No register is clobbered before its value is preserved. */
+    csrrw   t6, mscratch, t6
+    /* Full 64-bit save: sw/lw would zero-extend the upper half of the
+     * interrupted context on restore (seen as Linux __memset t0/a0
+     * truncated to 0x00000000_8698xx). Slots spaced 8 bytes. */
+    sd      t0, 0(t6)
+    sd      t1, 8(t6)
+    sd      t2, 16(t6)
+    sd      t3, 24(t6)
+    sd      t4, 32(t6)
+    sd      t5, 40(t6)
+    sd      a0, 48(t6)
+    sd      a1, 56(t6)
+    sd      a2, 72(t6)
     csrr    t0, mcause
-    sw      t0, 32(t6)
+    sd      t0, 64(t6)
     bgez    t0, sbi_exc             /* exception */
 
     /* interrupts: only MTI (0x8000000000000007) expected */
@@ -371,9 +386,9 @@ sbi_handler:
     lw      t4, 4(t2)               /* mtime hi */
     li      t2, 0x20001004          /* deadline */
     lw      t5, 0(t2)
-    lw      t6, 4(t2)
-    bgtu    t4, t6, sbi_timer_fire
-    bltu    t4, t6, sbi_timer_rearm
+    lw      a2, 4(t2)
+    bgtu    t4, a2, sbi_timer_fire
+    bltu    t4, a2, sbi_timer_rearm
     bltu    t3, t5, sbi_timer_rearm
 sbi_timer_fire:
     /* inject STIP (delegated: S-mode takes the timer interrupt) */
@@ -390,7 +405,7 @@ sbi_timer_fire:
 sbi_timer_rearm:
     li      t0, 0x02000008
     sw      t5, 0(t0)
-    sw      t6, 4(t0)
+    sw      a2, 4(t0)
     j       sbi_ret
 
 sbi_exc:
@@ -453,9 +468,9 @@ sbi_time:
     lw      t4, 4(t2)           /* mtime hi */
     li      t2, 0x20001004
     lw      t5, 0(t2)           /* deadline lo */
-    lw      t6, 4(t2)           /* deadline hi */
-    bgtu    t4, t6, 1f
-    bltu    t4, t6, 2f
+    lw      a2, 4(t2)           /* deadline hi */
+    bgtu    t4, a2, 1f
+    bltu    t4, a2, 2f
     bltu    t3, t5, 2f
 1:  li      t0, 32              /* deadline passed: inject STIP now */
     csrs    mip, t0
@@ -464,7 +479,7 @@ sbi_time:
     j       sbi_ret
 2:  li      t0, 0x02000008      /* mtimecmp */
     sw      t5, 0(t0)
-    sw      t6, 4(t0)
+    sw      a2, 4(t0)
     li      t0, 128             /* mie.MTIE */
     csrs    mie, t0
     li      t0, 32              /* clear injected STIP: S-mode sip.STIP is
@@ -499,23 +514,26 @@ sbi_ret:
     csrr    t0, mcause
     bgez    t0, sbi_ret_exc
     /* interrupt: fully transparent, restore the interrupted context.
-     * (t6 is reloaded after use, so it can serve as the base again) */
-    li      t6, 0x20001100
-    lw      t0, 0(t6)
-    lw      t1, 4(t6)
-    lw      t2, 8(t6)
-    lw      t3, 12(t6)
-    lw      t4, 16(t6)
-    lw      t5, 20(t6)
-    lw      a0, 24(t6)
-    lw      a1, 28(t6)
+     * t6 is still the scratch base here; a2 is restored before the final
+     * mscratch swap puts the interrupted t6 back. */
+    ld      t0, 0(t6)
+    ld      t1, 8(t6)
+    ld      t2, 16(t6)
+    ld      t3, 24(t6)
+    ld      t4, 32(t6)
+    ld      t5, 40(t6)
+    ld      a0, 48(t6)
+    ld      a1, 56(t6)
+    ld      a2, 72(t6)
+    csrrw   t6, mscratch, t6
     mret
 sbi_ret_exc:
     /* SBI call: a0/a1 carry the result; t0-t6 are caller-clobbered per
-     * the RISC-V ABI. Advance mepc past the ecall. */
+     * the RISC-V ABI. Advance mepc past the ecall and restore mscratch. */
     csrr    t0, mepc
     addi    t0, t0, 4
     csrw    mepc, t0
+    csrrw   t6, mscratch, t6
     mret
 
 /* UART: 16550 layout, LSR at +0x05 (THRE = bit 5) */

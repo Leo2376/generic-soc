@@ -477,6 +477,13 @@
 /home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/fpga-support/rtl/SyncThreePortRam.sv
 /home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/fpga-support/rtl/AsyncThreePortRam.sv
 /home/leo/prj/github/generic-soc/deps/cva6/corev_apu/src/ariane.sv
+/home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/axi_riscv_atomics/src/axi_riscv_amos_alu.sv
+/home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/axi_riscv_atomics/src/axi_riscv_amos.sv
+/home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/axi_riscv_atomics/src/axi_res_tbl.sv
+/home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/axi_riscv_atomics/src/axi_riscv_lrsc.sv
+/home/leo/prj/github/generic-soc/deps/cva6/vendor/pulp-platform/axi_riscv_atomics/src/axi_riscv_atomics.sv
+/home/leo/prj/github/generic-soc/rtl/pulp_amos_bridge.sv
+/home/leo/prj/github/generic-soc/rtl/pulp_atomics_bridge.sv
 /home/leo/prj/github/generic-soc/rtl/generic_soc_pkg.sv
 /home/leo/prj/github/generic-soc/rtl/amo_emul.sv
 /home/leo/prj/github/generic-soc/rtl/axi_lite_decoder.sv

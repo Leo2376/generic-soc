@@ -112,6 +112,16 @@ for f in "$CVA6"/vendor/pulp-platform/fpga-support/rtl/{SyncSpRam,SyncSpRamBeNx6
 # ariane wrapper (module; needs core packages compiled first)
 add "$CVA6/corev_apu/src/ariane.sv"
 
+# PULP AXI5 AMO adapter used by rtl/pulp_amos_bridge.sv.
+AMO="$CVA6/vendor/pulp-platform/axi_riscv_atomics/src"
+add "$AMO/axi_riscv_amos_alu.sv"
+add "$AMO/axi_riscv_amos.sv"
+add "$AMO/axi_res_tbl.sv"
+add "$AMO/axi_riscv_lrsc.sv"
+add "$AMO/axi_riscv_atomics.sv"
+add "$ROOT/rtl/pulp_amos_bridge.sv"
+add "$ROOT/rtl/pulp_atomics_bridge.sv"
+
 # ------------------------------------------------ 4. SoC RTL (ours)
 # package first, then the rest
 add "$ROOT/rtl/generic_soc_pkg.sv"

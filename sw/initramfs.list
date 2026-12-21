@@ -14,3 +14,16 @@ slink /bin/cttyhack /bin/busybox 0777 0 0
 slink /bin/awk /bin/busybox 0777 0 0
 slink /bin/head /bin/busybox 0777 0 0
 file /init /home/leo/prj/github/generic-soc/sw/rootfs/init 0755 0 0
+slink /bin/setsid /bin/busybox 0777 0 0
+slink /bin/cat /bin/busybox 0777 0 0
+slink /bin/ls /bin/busybox 0777 0 0
+slink /bin/sleep /bin/busybox 0777 0 0
+slink /bin/sync /bin/busybox 0777 0 0
+slink /bin/uname /bin/busybox 0777 0 0
+slink /bin/ps /bin/busybox 0777 0 0
+slink /bin/date /bin/busybox 0777 0 0
+slink /bin/dmesg /bin/busybox 0777 0 0
+slink /bin/poweroff /bin/busybox 0777 0 0
+slink /bin/reboot /bin/busybox 0777 0 0
+slink /bin/grep /bin/busybox 0777 0 0
+slink /bin/mkdir /bin/busybox 0777 0 0

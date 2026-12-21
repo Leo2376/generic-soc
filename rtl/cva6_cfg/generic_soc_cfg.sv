@@ -19,7 +19,12 @@ package cva6_config_pkg;
   localparam config_pkg::cva6_user_cfg_t cva6_cfg = '{
       XLEN: unsigned'(CVA6ConfigXlen),
       VLEN: unsigned'(64),
+`ifdef SIM_ASIC_REGFILE
+      // Optional simulation-only behavioral register file for isolation tests.
+      FpgaEn: bit'(0),
+`else
       FpgaEn: bit'(1),  // for Xilinx and Altera
+`endif
       FpgaAlteraEn: bit'(0),  // for Altera (only)
       TechnoCut: bit'(0),
       SuperscalarEn: bit'(0),

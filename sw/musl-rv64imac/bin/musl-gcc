@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "${REALGCC:-riscv64-unknown-elf-gcc}" "$@" -specs /home/leo/prj/github/generic-soc/sw/musl-rv64imac/lib/musl-gcc.specs

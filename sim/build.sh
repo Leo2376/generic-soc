@@ -12,8 +12,9 @@ ARGS=(-Wno-fatal -Wno-ENUMVALUE -Wno-BLKANDNBLK
       +define+GENERIC_SOC_SIM
       +define+ROM_HEX_FILE=\"$ROM_HEX\"
       +define+FLASH_HEX_FILE=\"$ROOT/sw/flash.hex\"
+      +define+KERNEL_HEX_FILE=\"$ROOT/sw/kernel_ddr.hex\"
       --top-module tb_generic_soc
-      --timing --binary -o "$ROOT/build/vsim"
+      --timing --trace-fst --trace-structs --binary -o "$ROOT/build/vsim"
      )
 while read -r d; do ARGS+=("-I$d"); done < build/include_dirs.txt
 ARGS+=(-f build/all_files.txt tb/tb_generic_soc.sv)

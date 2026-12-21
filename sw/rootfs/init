@@ -1,11 +1,19 @@
 #!/bin/sh
 mount -t devtmpfs devtmpfs /dev 2>/dev/null
+# Re-attach stdio: the kernel's console_on_rootfs open fails because the
+# 8250 registers late; without this all our output goes to closed fds.
+if [ -c /dev/console ]; then
+    exec 0</dev/console
+    exec 1>/dev/console
+    exec 2>/dev/console
+fi
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 echo
-echo "generic-soc userspace: busybox $(busybox | head -1 | awk '{print $2}')"
-# bring up the ethernet MAC
+echo "generic-soc userspace: busybox $(busybox | head -1)"
+busybox cat /proc/cpuinfo
+echo "GENERIC_SOC_CPUINFO_DONE"
 ip link set lo up 2>/dev/null
 ip link set eth0 up 2>/dev/null && echo "eth0: up"
 udhcpc -i eth0 -n -q 2>/dev/null &
-exec setsid cttyhack sh
+exec cttyhack sh

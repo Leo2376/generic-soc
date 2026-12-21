@@ -1,0 +1,25 @@
+%rename cpp_options old_cpp_options
+
+*cpp_options:
+-nostdinc -isystem /home/leo/prj/github/generic-soc/sw/musl-rv64imac/include %(old_cpp_options)
+
+*cc1:
+%(cc1_cpu) -nostdinc -isystem /home/leo/prj/github/generic-soc/sw/musl-rv64imac/include
+
+*link_libgcc:
+-L/home/leo/prj/github/generic-soc/sw/musl-rv64imac/lib
+
+*libgcc:
+libgcc.a%s %:if-exists(libgcc_eh.a%s)
+
+*startfile:
+/home/leo/prj/github/generic-soc/sw/musl-rv64imac/lib/crt1.o /home/leo/prj/github/generic-soc/sw/musl-rv64imac/lib/crti.o crtbegin.o%s
+
+*endfile:
+crtend.o%s /home/leo/prj/github/generic-soc/sw/musl-rv64imac/lib/crtn.o
+
+*lib:
+-lc libgcc.a%s
+
+*link:
+-nostdlib %{static:-static}

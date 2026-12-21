@@ -85,6 +85,9 @@ module generic_soc
     output logic [31:0] dbg_ddr1_rdata,   // host slink1 response R data
     output logic        dbg_ddr1_rlast,   // host slink1 response R last
     output logic        dbg_p0_aw_hs,     // demux port0 AW handshake (pre-slink)
+    output logic        dbg_shim_aw_s,    // amo shim slave AW handshake (core in)
+    output logic        dbg_shim_aw_m,    // amo shim master AW handshake (downstream)
+    output logic        dbg_shim_b_m,     // amo shim master B handshake (write resp back)
     output logic        dbg_p0_w_last,    // demux port0 W last
     output logic [31:0] dbg_p0_aw_addr,   // demux port0 AW addr
     output logic [31:0] dbg_p0_w_data,    // demux port0 W data
@@ -228,6 +231,7 @@ module generic_soc
     soc_axi64_req_t  cpu64_req;
     soc_axi64_resp_t cpu64_rsp;
 
+`ifdef USE_CUSTOM_AMO
     amo_emul #(
         .axi_req_t    ( soc_axi64_req_t  ),
         .axi_resp_t   ( soc_axi64_resp_t ),
@@ -242,6 +246,33 @@ module generic_soc
         .mst_req_o  ( cpu64_req  ),
         .mst_resp_i ( cpu64_rsp  )
     );
+`else
+    // PULP's AXI5 adapter, directly after the CVA6 bus interface and
+    // before the 64->32 AXI downsizer.  Define USE_CUSTOM_AMO to compare
+    // against the previous in-house shim, or PULP_USE_LRSC to include the
+    // companion LR/SC adapter (axi_riscv_atomics = AMOS + LRSC).
+`ifdef PULP_USE_LRSC
+    pulp_atomics_bridge #(
+`else
+    pulp_amos_bridge #(
+`endif
+        .axi_req_t        ( soc_axi64_req_t  ),
+        .axi_resp_t       ( soc_axi64_resp_t ),
+        .AxiIdWidth       ( AxiIdWidthSoC    ),
+        .AxiAddrWidth     ( AxiAddrWidthSoC  ),
+        .AxiDataWidth     ( AxiDataWidth64   ),
+        .AxiUserWidth     ( AxiUserWidthSoC  ),
+        .AxiMaxWriteTxns  ( 1                ),
+        .RiscvWordWidth   ( 64               )
+    ) i_pulp_amos (
+        .clk_i      ( clk_sys_i  ),
+        .rst_ni     ( rst_sys_ni ),
+        .slv_req_i  ( cpu_req64  ),
+        .slv_resp_o ( cpu_rsp64  ),
+        .mst_req_o  ( cpu64_req  ),
+        .mst_resp_i ( cpu64_rsp  )
+    );
+`endif
 
     axi_dw_downsizer #(
         .AxiAddrWidth        ( AxiAddrWidthSoC ),
@@ -363,6 +394,21 @@ module generic_soc
     assign slink1_axi_out_rsp_idle = '{aw_ready: 1'b1, ar_ready: 1'b1, w_ready: 1'b1,
                                        b_valid: 1'b0, r_valid: 1'b0, default: '0};
 
+`ifdef GENERIC_SOC_SIM
+    // Simulation-only direct DDR path.  The serial-link pair models two
+    // asynchronous dies and makes a full Linux boot unnecessarily slow;
+    // the hardware branch below retains that path unchanged.
+    assign slink2_out_req = ddr_req;
+    assign ddr_rsp = slink2_out_rsp;
+    axi_ram_model #(
+        .NUM_WORDS (1 << 27)
+    ) u_ddr_model (
+        .clk_i  (clk_sys_i),
+        .rst_ni (rst_sys_ni),
+        .req_i  (slink2_out_req),
+        .rsp_o  (slink2_out_rsp)
+    );
+`else
     slink #(
         .NumCredits (8),
         .NoRegCdc   (1'b1),      // reg clk == clk_i == clk_sys
@@ -445,19 +491,8 @@ module generic_soc
     assign slink2_ddr_i = slink1_ddr_o;
     assign slink1_ddr_i = slink2_ddr_o;
 
-    // DDR back-end: behavioral model in simulation; on the FPGA the
-    // top-level wires slink2_out_* through the 32->128 Xilinx DWC to the
-    // DDR2 MIG (both in the ui_clk / clk_link2_i domain).
-`ifdef GENERIC_SOC_SIM
-    axi_ram_model #(
-        .NUM_WORDS (1 << 27)  // 128 MB, as the real DDR2
-    ) u_ddr_model (
-        .clk_i  (clk_link2_i),
-        .rst_ni (rst_link2_ni),
-        .req_i  (slink2_out_req),
-        .rsp_o  (slink2_out_rsp)
-    );
-`else
+    // FPGA DDR back-end: the top-level wires slink2_out_* through the
+    // 32->128 Xilinx DWC to the DDR2 MIG (ui_clk / clk_link2_i domain).
     assign ddr_req_o = slink2_out_req;
     assign slink2_out_rsp = ddr_rsp_i;
 `endif
@@ -559,7 +594,7 @@ module generic_soc
     logic [63:0] mtime;
     logic        mtip, msip;
     clint_axi #(
-        .CLK_HZ (33_333_333)
+        .CLK_HZ (30_000_000)
     ) u_clint (
         .clk_i    (clk_sys_i),
         .rst_ni   (rst_sys_ni),
@@ -584,7 +619,7 @@ module generic_soc
 
     // ---- slave 2: UART ----
     uart_axi #(
-        .CLK_HZ (33_333_333),
+        .CLK_HZ (30_000_000),
         .BAUD   (115_200)
     ) u_uart (
         .clk_i    (clk_sys_i),
@@ -665,7 +700,7 @@ module generic_soc
 
     // ---- slave 8: PLIC ----
     // sources: 1=UART, 2=ETH, 3=QSPI done (4..7 reserved)
-    assign plic_sources = {4'b0000, qspi_irq, eth_irq, 1'b0, uart_irq_o};
+    assign plic_sources = {4'b0000, qspi_irq, eth_irq, uart_irq_o, 1'b0};
     plic_min u_plic (
         .clk_i    (clk_sys_i),
         .rst_ni   (rst_sys_ni),
@@ -783,6 +818,9 @@ module generic_soc
     assign dbg_ddr1_rlast  = ddr_rsp.r.last;
 
     assign dbg_p0_aw_hs   = ddr_req.aw_valid && ddr_rsp.aw_ready;
+    assign dbg_shim_aw_s  = cpu_req64.aw_valid && cpu_rsp64.aw_ready;
+    assign dbg_shim_aw_m  = cpu64_req.aw_valid && cpu64_rsp.aw_ready;
+    assign dbg_shim_b_m   = cpu64_rsp.b_valid && cpu64_req.b_ready;
     assign dbg_p0_w_last  = ddr_req.w_valid && ddr_rsp.w_ready && ddr_req.w.last;
     assign dbg_p0_aw_addr = ddr_req.aw.addr;
     assign dbg_p0_w_data  = ddr_req.w.data;

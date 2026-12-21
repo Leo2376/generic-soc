@@ -109,12 +109,8 @@ module amo_emul #(
 
   // ---- lane selection --------------------------------------------------
   // Byte offset of the AMO lane within the 8-byte word, and lane width
-  // in bytes.  Uses the CAPTURED addr_q/size_q (not the live
-  // slv_req_i.aw): during S_READ/S_WRITE the core may present a
-  // different AW, and using the live value changes the lane offset
-  // mid-operation -- reading/writing the wrong 32-bit lane.
-  // NOTE: with earlycon disabled, the paging fault that this fix
-  // previously introduced should not occur.
+  // in bytes.  Use the captured request: while this FSM is busy, the live
+  // AW channel may belong to a different transaction.
   logic [2:0] lane_off;   // starting byte (multiple of lane width)
   logic [3:0] lane_bytes;
   always_comb begin
@@ -143,7 +139,8 @@ module amo_emul #(
   // beat of S_READ where the fresh read data is used directly (so the
   // combinational newv/rsp_data_d are correct on the capture edge).
   data_t old_now;
-  assign old_now = (state_q == S_READ && mst_resp_i.r_valid) ? mst_resp_i.r.data : old_q;
+  assign old_now = (state_q == S_READ && mst_resp_i.r_valid &&
+                    (mst_resp_i.r.id == id_q)) ? mst_resp_i.r.data : old_q;
 
   // Lane-isolated, right-aligned 64-bit views (zero-extended to the
   // 64-bit container; the lane's own bits keep their value/sign).
@@ -388,6 +385,18 @@ module amo_emul #(
 
       default: state_d = S_PASS;
     endcase
+
+    // A normal write may still be awaiting its B response when an AMO
+    // starts.  Forward those foreign B beats while the AMO is active;
+    // otherwise the downsizer can fill its response FIFO and backpressure
+    // the emulated AW forever (a circular wait).
+    if (((state_q == S_CAP_W) || (state_q == S_READ) ||
+         (state_q == S_WRITE)) && mst_resp_i.b_valid &&
+        (mst_resp_i.b.id != id_q)) begin
+      slv_resp_o.b_valid = 1'b1;
+      slv_resp_o.b       = mst_resp_i.b;
+      mst_req_o.b_ready  = slv_req_i.b_ready;
+    end
   end
 
   always_ff @(posedge clk_i or negedge rst_ni) begin
@@ -439,13 +448,15 @@ module amo_emul #(
         opnd_q <= slv_req_i.w.data;
       end
       // capture read data (old value) and its lane-extended R form
-      if (state_q == S_READ && mst_resp_i.r_valid) begin
+      if (state_q == S_READ && mst_resp_i.r_valid &&
+          (mst_resp_i.r.id == id_q)) begin
         old_q      <= mst_resp_i.r.data;
         rsp_data_q <= rsp_data_d;
       end
     end
   end
 
+`ifndef FAST_SIM
   // pragma translate_off
   always_ff @(posedge clk_i) begin
     if (rst_ni) begin
@@ -483,5 +494,6 @@ module amo_emul #(
     end
   end
   // pragma translate_on
+`endif
 
 endmodule

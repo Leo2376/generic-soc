@@ -52,7 +52,10 @@ module axi_lite_decoder (
             12'h000: return 0; // boot ROM at 0x0001_0000 (whole 0x000x_xxxx bucket)
             12'h001: return 0; // boot ROM continuation (0x0010_0000 bucket)
             12'h020: return 1; // CLINT
-            12'h0C0: return 8; // PLIC (0x0C00_0000)
+            // PLIC is 4 MB (0x0C00_0000..0x0C3F_FFFF): contexts live at
+            // 0x0C20_0000+ (threshold/claim per hart, 0x1000 stride), which
+            // spills past addr[31:20]==0x0C0.  Map the whole 4 MB window.
+            12'h0C0, 12'h0C1, 12'h0C2, 12'h0C3: return 8; // PLIC
             12'h200: return 9; // OC SRAM scratch (0x2000_0000)
             default: return ERR_SLAVE;
         endcase
