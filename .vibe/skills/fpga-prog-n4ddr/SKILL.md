@@ -163,3 +163,10 @@ corruption; wrong BogoMIPS = stale timebase-frequency (BogoMIPS = 2×timebase/1e
   evidence ends at the init script's own cpuinfo + GENERIC_SOC_CPUINFO_DONE
   + `~ #`. To test true interactive echo in sim, wait for the prompt instead
   of the counter.
+- deps/serial_link dirty files are REQUIRED: src/regs/{slink_reg.sv,
+  slink_reg_pkg.sv, slink_addrmap.svh, .generated} are generated with
+  NumChannels=4 (upstream default 1). build/all_files.txt compiles them
+  directly for sim AND Vivado. After any submodule update/checkout run
+  `scripts/regen_slink_regs.sh` to regenerate (needs uv + bender, uses
+  deps/serial_link/.venv with peakrdl; output verified byte-identical).
+  deps/cva6's dirty hpdcache nested submodule is cosmetic; ignore it.
