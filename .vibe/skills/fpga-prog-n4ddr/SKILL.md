@@ -157,3 +157,9 @@ corruption; wrong BogoMIPS = stale timebase-frequency (BogoMIPS = 2×timebase/1e
   JTAG-reload the same bit, which exercises the identical code path.
 - Interactive shell check: `scripts/board_interact.py` sends uname/cat
   cpuinfo/echo and reads the reply (one reader only).
+- Sim RX injection caveat: the tb injects at `fast_uart_cnt >= 3990` which
+  fires while init is still running; 18 injected bytes overflow the 16-deep
+  RX FIFO and are lost (the lone "?" after `~ #`). The known-good sim
+  evidence ends at the init script's own cpuinfo + GENERIC_SOC_CPUINFO_DONE
+  + `~ #`. To test true interactive echo in sim, wait for the prompt instead
+  of the counter.
