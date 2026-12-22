@@ -132,3 +132,28 @@ corruption; wrong BogoMIPS = stale timebase-frequency (BogoMIPS = 2×timebase/1e
   dll/divisor registers.
 - Unit-test UART changes standalone in /tmp/uarttest (tb_uart.sv: divisor
   readback, LSR idle=0x60, 16-char TX burst, RX burst) before any Vivado build.
+
+## Hierarchical core/fpgaddr split (topcore branch)
+
+- `rtl/core.sv` (CVA6 + bus + peripherals + slink #1) and `rtl/fpgaddr.sv`
+  (slink #2 + axi_dwc + 128-bit MIG AXI) are instantiated by the thin
+  `rtl/generic_soc.sv`. In sim, fpgaddr is NOT instantiated (DDR model inside
+  core); the DWC instance in fpgaddr is behind `ifndef GENERIC_SOC_SIM`.
+- **TRAP (cost a build):** Verilator does not parse the DWC (guard), so an
+  undeclared net in the DWC port map (`mig_awaddr` instead of the port
+  `mig_awaddr_o`) becomes an implicit 1-bit wire silently; Vivado synth only
+  prints Synth 8-11241 INFOs and then opt_design dies with
+  `Driverless net ... (Opt 31-155)` / `LUT2 missing I0 (Opt 31-67)`. After ANY
+  edit of the fpgaddr DWC wiring, grep fpgaddr.sv for `(mig_` connections and
+  check each name against the module port list.
+- The 128-bit mig_* signals: declared in top_n4ddr.sv, driven by
+  u_soc(u_fpgaddr) ports, consumed by the MIG s_axi. No DWC at the top level.
+- Board boot timeline (validated 2026-12-22): after `Run /init as init
+  process` the console goes SILENT for ~20-30 min (initramfs gunzip +
+  rootfs creation, kernel in __memcpy/inflate_fast). This is normal — do not
+  reset the board during it. Then busybox banner → auto cpuinfo → `~ #`.
+- `openFPGALoader -r` (reset) does NOT reliably reconfigure the FPGA from
+  flash; the verified flash-boot trigger is a power cycle (user) — or simply
+  JTAG-reload the same bit, which exercises the identical code path.
+- Interactive shell check: `scripts/board_interact.py` sends uname/cat
+  cpuinfo/echo and reads the reply (one reader only).
