@@ -523,6 +523,32 @@ module tb_generic_soc;
     end
 `endif
 
+`ifdef DEBUG_HANG
+    // ---- hang debug: sample the write path into the peripherals ----
+    logic dbg_active = 1'b0;
+    longint unsigned dbg_cnt = 0;
+    always @(posedge clk_sys) begin
+        if (rst_n) begin
+            if (fast_uart_cnt >= 2300) dbg_active <= 1'b1;
+            if (dbg_active) begin
+                dbg_cnt = dbg_cnt + 1;
+                if (dbg_cnt % 2000 == 0)
+                    $display("[DBG] t=%0t bus aw v/r=%b%b addr=%h w v/r=%b%b | lite aw v/r=%b%b | p9 aw v/r=%b%b w v/r=%b%b b v/r=%b%b | ddr aw v/r=%b%b r v/r=%b%b | cpu64 aw=%b bus64=%b",
+                        $time,
+                        dut.u_core.bus_req.aw_valid, dut.u_core.bus_rsp.aw_ready, dut.u_core.bus_req.aw.addr,
+                        dut.u_core.bus_req.w_valid, dut.u_core.bus_rsp.w_ready,
+                        dut.u_core.lite_req.aw_valid, dut.u_core.lite_rsp.aw_ready,
+                        dut.u_core.p_awvalid[9], dut.u_core.p_awready[9],
+                        dut.u_core.p_wvalid[9], dut.u_core.p_wready[9],
+                        dut.u_core.p_bvalid[9], dut.u_core.p_bready[9],
+                        dut.u_core.ddr_req.aw_valid, dut.u_core.ddr_rsp.aw_ready,
+                        dut.u_core.ddr_rsp.r_valid, dut.u_core.ddr_req.r_ready,
+                        dut.u_core.cpu64_req.aw_valid, dut.u_core.cpu_req64.aw_valid);
+            end
+        end
+    end
+`endif
+
 `ifdef UART_RX_INJECT
     // After the shell is up, type the cpuinfo command over the UART RX line.
     // Bit period: 16 clk cycles (kernel divisor=1 at 33.33 MHz).
