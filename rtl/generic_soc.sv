@@ -125,8 +125,6 @@ module generic_soc
     // ------------------------------------------------------------------
     logic [NumChannels-1:0][NumLanes-1:0] link_ddr_o, link_ddr_i;
     logic [NumChannels-1:0] link_rcv_clk_o, link_rcv_clk_i;
-    apb_req_t  slink2_apb_req;
-    apb_resp_t slink2_apb_rsp;
     // core-side DDR-path probes (used in sim; superseded by fpgaddr in HW)
     logic        dbg_ddr_aw_hs_c, dbg_ddr_w_last_c, dbg_ddr_b_hs_c, dbg_ddr_r_hs_c;
     logic [31:0] dbg_ddr_rdata_c, dbg_ddr_raddr_c;
@@ -161,8 +159,6 @@ module generic_soc
         .ddr_i        (link_ddr_i),
         .ddr_rcv_clk_o(link_rcv_clk_o),
         .ddr_rcv_clk_i(link_rcv_clk_i),
-        .slink2_apb_req_o(slink2_apb_req),
-        .slink2_apb_rsp_i(slink2_apb_rsp),
         .dbg_alive_led (dbg_alive_led),
         .dbg_banner_led(dbg_banner_led),
         .dbg_ar_hs     (dbg_ar_hs),
@@ -224,8 +220,6 @@ module generic_soc
         .ddr_o        (link_ddr_i),
         .ddr_rcv_clk_i(link_rcv_clk_o),
         .ddr_rcv_clk_o(link_rcv_clk_i),
-        .slink2_apb_req_i(slink2_apb_req),
-        .slink2_apb_rsp_o(slink2_apb_rsp),
         .mig_awvalid_o (mig_awvalid_o),  .mig_awready_i (mig_awready_i),
         .mig_awaddr_o  (mig_awaddr_o),   .mig_awlen_o   (mig_awlen_o),
         .mig_awsize_o  (mig_awsize_o),   .mig_awburst_o (mig_awburst_o),

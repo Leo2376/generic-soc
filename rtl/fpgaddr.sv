@@ -20,9 +20,6 @@ module fpgaddr
     output logic [NumChannels-1:0][NumLanes-1:0] ddr_o,
     input  logic [NumChannels-1:0] ddr_rcv_clk_i,
     output logic [NumChannels-1:0] ddr_rcv_clk_o,
-    // slink2 APB registers
-    input  apb_req_t    slink2_apb_req_i,
-    output apb_resp_t   slink2_apb_rsp_o,
     // 128-bit AXI4 to the DDR controller (MIG), all in clk_link2_i domain
     output logic        mig_awvalid_o,
     input  logic        mig_awready_i,
@@ -102,8 +99,10 @@ module fpgaddr
         .axi_in_rsp_o (slink2_in_rsp),
         .axi_out_req_o(slink2_out_req),
         .axi_out_rsp_i(slink2_out_rsp),
-        .apb_req_i    (slink2_apb_req_i),
-        .apb_rsp_o    (slink2_apb_rsp_o),
+        // the 72-wire chip boundary carries no register bus: the remote
+        // link runs on reset defaults (board reset, link clock always on)
+        .apb_req_i    ('0),
+        .apb_rsp_o    (),
         .ddr_rcv_clk_i(ddr_rcv_clk_i),
         .ddr_rcv_clk_o(ddr_rcv_clk_o),
         .ddr_i        (ddr_i),

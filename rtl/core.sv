@@ -6,7 +6,7 @@
 // RMII, PLIC, scratch RAM and the host side of the off-chip serial link.
 // DDR traffic exits through the serial-link IF (4 ch x 8 lanes + rcv clks);
 // the slink2 APB registers are driven remotely (fpgaddr die) through the
-// slink2_apb_* ports.  In simulation (GENERIC_SOC_SIM) the link is bypassed
+// In simulation (GENERIC_SOC_SIM) the link is bypassed
 // and a behavioral AXI RAM model terminates the DDR path internally.
 // -----------------------------------------------------------------------------
 module core
@@ -51,9 +51,6 @@ module core
     input  logic [NumChannels-1:0][NumLanes-1:0] ddr_i,
     output logic [NumChannels-1:0] ddr_rcv_clk_o,  // clocks we send out
     input  logic [NumChannels-1:0] ddr_rcv_clk_i,  // clocks returned by remote
-    // slink2 APB registers (implemented on the fpgaddr die)
-    output apb_req_t    slink2_apb_req_o,
-    input  apb_resp_t   slink2_apb_rsp_i,
     // diagnostics
     output logic        dbg_alive_led,
     output logic        dbg_banner_led,
@@ -676,37 +673,22 @@ module core
     assign pb1_pready  = slink1_apb_rsp.pready;
     assign pb1_pslverr = slink1_apb_rsp.pslverr;
 
-    // slink2 regs (reg domain crossed inside the slink)
-    logic        pb2_psel, pb2_penable, pb2_pwrite, pb2_pready, pb2_pslverr;
-    logic [31:0] pb2_paddr, pb2_pwdata, pb2_prdata;
-    logic [3:0]  pb2_pstrb;
-
-    axi_lite_to_apb u_apb_bridge2 (
-        .clk_i    (clk_sys_i),
-        .rst_ni   (rst_sys_ni),
-        .awaddr_i (p_awaddr[5]), .awvalid_i (p_awvalid[5]), .awready_o (p_awready[5]),
-        .wdata_i  (p_wdata[5]),  .wvalid_i  (p_wvalid[5]),  .wready_o  (p_wready[5]),
-        .wstrb_i  (p_wstrb[5]),
-        .bresp_o  (p_bresp[5]),  .bvalid_o  (p_bvalid[5]),  .bready_i  (p_bready[5]),
-        .araddr_i (p_araddr[5]),
-        .arvalid_i(p_arvalid[5]),.arready_o (p_arready[5]),
-        .rdata_o  (p_rdata[5]),  .rresp_o   (p_rresp[5]),
-        .rvalid_o (p_rvalid[5]), .rready_i  (p_rready[5]),
-        .paddr_o  (pb2_paddr), .psel_o (pb2_psel), .penable_o (pb2_penable),
-        .pwrite_o (pb2_pwrite), .pwdata_o (pb2_pwdata), .pstrb_o (pb2_pstrb),
-        .prdata_i (pb2_prdata), .pready_i (pb2_pready), .pslverr_i (pb2_pslverr)
-    );
-
-    assign slink2_apb_req_o.paddr   = pb2_paddr;
-    assign slink2_apb_req_o.pprot   = '0;
-    assign slink2_apb_req_o.psel    = pb2_psel;
-    assign slink2_apb_req_o.penable = pb2_penable;
-    assign slink2_apb_req_o.pwrite  = pb2_pwrite;
-    assign slink2_apb_req_o.pwdata  = pb2_pwdata;
-    assign slink2_apb_req_o.pstrb   = pb2_pstrb;
-    assign pb2_prdata  = slink2_apb_rsp_i.prdata;
-    assign pb2_pready  = slink2_apb_rsp_i.pready;
-    assign pb2_pslverr = slink2_apb_rsp_i.pslverr;
+    // ---- slave 5: slink2 regs stub ------------------------------------
+    // The real slink2 register file lives on the fpgaddr die.  With the
+    // chip-to-chip boundary reduced to the 72 link wires only (reset =
+    // board reset, link clock always on, link safe by credit flow control),
+    // there is no APB crossing anymore: accesses to the window get an
+    // immediate OKAY/0 response locally.
+    always_comb begin
+        p_awready[5] = 1'b1;
+        p_wready[5]  = 1'b1;
+        p_bvalid[5]  = 1'b1;
+        p_bresp[5]   = 2'b00;
+        p_arready[5] = 1'b1;
+        p_rvalid[5]  = 1'b1;
+        p_rdata[5]   = 32'h0;
+        p_rresp[5]   = 2'b00;
+    end
 `endif
 
     // ------------------------------------------------------------------
