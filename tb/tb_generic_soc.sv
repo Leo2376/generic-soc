@@ -77,6 +77,9 @@ module tb_generic_soc;
     // 50 MHz RMII reference in sim
     always #(TckRef/2) eth_refclk = ~eth_refclk;
 
+    // behavioral SPI-mode SD card on the microSD GPIO bank
+    sd_spi_model u_sd_model (.sd_io(sd_gpio));
+
     // behavioral QSPI flash model (loader reads kernel/initramfs from it)
 `ifndef FLASH_HEX_FILE
 `define FLASH_HEX_FILE "flash.hex"
