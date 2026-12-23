@@ -92,7 +92,7 @@
 			sck-gpios  = <&gpio_sd 0 0>;
 			mosi-gpios = <&gpio_sd 1 0>;
 			miso-gpios = <&gpio_sd 2 0>;
-			cs-gpios   = <&gpio_sd 3 0>;
+			cs-gpios   = <&gpio_sd 3 1>; /* active low */
 			num-chipselects = <1>;
 			#address-cells = <1>;
 			#size-cells = <0>;

@@ -9,6 +9,9 @@ if [ -c /dev/console ]; then
 fi
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
+# silence the kernel (the mmc_spi rescan flood otherwise makes the
+# console unusable); userspace prints stay on the console
+echo 0 > /proc/sys/kernel/printk
 echo
 echo "generic-soc userspace: busybox $(busybox | head -1)"
 busybox cat /proc/cpuinfo
@@ -16,4 +19,34 @@ echo "GENERIC_SOC_CPUINFO_DONE"
 ip link set lo up 2>/dev/null
 ip link set eth0 up 2>/dev/null && echo "eth0: up"
 udhcpc -i eth0 -n -q 2>/dev/null &
+
+# ---- microSD socket power/reset (bit5 = E2) ---------------------------
+# Pulse the socket reset/power line: 100 ms low (card power/reset cycle),
+# then high. This recovers cards wedged by earlier probe attempts.
+busybox devmem 0x10030000 32 0x00000000   # OUT bit5 = 0
+busybox devmem 0x10030004 32 0x00000020   # OE  bit5 = drive
+usleep 100000
+busybox devmem 0x10030000 32 0x00000020   # OUT bit5 = 1
+usleep 100000
+
+# ---- one-shot microSD diagnostic burst (console now quiet) ------------
+(
+  sleep 25   # let the kernel's mmc probe rounds run first
+  echo "SDDBG BEGIN"
+  echo -n "SDDBG gpio IN : "; busybox devmem 0x10030008
+  echo -n "SDDBG gpio OE : "; busybox devmem 0x10030004
+  echo -n "SDDBG gpio OUT: "; busybox devmem 0x10030000
+  # loopback: drive each of bits 0..3 high one at a time, read back
+  for b in 0 1 2 3; do
+    oe=$((1 << b)); v=$((1 << b))
+    busybox devmem 0x10030004 32 $oe >/dev/null
+    busybox devmem 0x10030000 32 $v  >/dev/null
+    echo "SDDBG lb bit$b drive1 read: $(busybox devmem 0x10030008)"
+    busybox devmem 0x10030000 32 0 >/dev/null
+  done
+  busybox devmem 0x10030004 32 0 >/dev/null
+  echo "SDDBG END"
+  echo 0 > /proc/sys/kernel/printk
+) &
+
 exec cttyhack sh
