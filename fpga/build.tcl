@@ -82,6 +82,13 @@ add_files -fileset constrs_1 $xdc_mig
 set_property top $top [current_fileset]
 
 # ---- synth + P&R + bitstream -----------------------------------------
+# Optional placement exploration: VIVADO_PLACE_DIRECTIVE=Explore makes the
+# placer try several seeds (the serial-link IF wires are unconstrained-skew;
+# a bad placement seed can kill the link — see README "known issues").
+if {[info exists ::env(VIVADO_PLACE_DIRECTIVE)]} {
+    set_property -name {STEPS.PLACE_DESIGN.ARGS.DIRECTIVE} \
+        -value $::env(VIVADO_PLACE_DIRECTIVE) -objects [get_runs impl_1]
+}
 launch_runs synth_1 -jobs 1
 wait_on_run synth_1
 if {[get_property PROGRESS [get_runs synth_1]] ne "100%"} {

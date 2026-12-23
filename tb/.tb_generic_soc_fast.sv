@@ -125,6 +125,11 @@ module tb_generic_soc;
                 fast_uart_cnt = fast_uart_cnt + 1;
                 $display("[UART] %c", dut.u_core.u_uart.wdata_q[7:0]);
             end
+            // last AXI-Lite AR/AW accepted by the decoder (stall debug)
+            if (dut.u_core.u_decoder.arvalid_i && dut.u_core.u_decoder.arready_o)
+                $display("[LITE] AR %h", dut.u_core.u_decoder.araddr_i);
+            if (dut.u_core.u_decoder.awvalid_i && dut.u_core.u_decoder.awready_o)
+                $display("[LITE] AW %h", dut.u_core.u_decoder.awaddr_i);
         end
     end
 

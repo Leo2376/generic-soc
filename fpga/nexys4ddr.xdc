@@ -158,3 +158,19 @@ set_clock_groups -asynchronous -name eth_cdc \
   -group [get_clocks clk_pll_i] \
   -group [get_clocks {fwd_h0 fwd_h1 fwd_h2 fwd_h3 fslow_h0 fslow_h1 fslow_h2 fslow_h3}] \
   -group [get_clocks {fwd_r0 fwd_r1 fwd_r2 fwd_r3 fslow_r0 fslow_r1 fslow_r2 fslow_r3}]
+
+# microSD socket, SPI-mode bit-bang over the gpio_sd bank (rtl/core.sv slave 10)
+#   bit0 SCK   bit1 CMD(MOSI)   bit2 DAT0(MISO)   bit3 DAT3(CS)
+#   bit4 CD (card detect)       bit5 socket RESET
+# Pins from the Digilent Nexys4 DDR master XDC.
+set_property -dict {PACKAGE_PIN B1  IOSTANDARD LVCMOS33} [get_ports {sd_gpio_io[0]}]
+set_property -dict {PACKAGE_PIN C1  IOSTANDARD LVCMOS33} [get_ports {sd_gpio_io[1]}]
+set_property -dict {PACKAGE_PIN C2  IOSTANDARD LVCMOS33} [get_ports {sd_gpio_io[2]}]
+set_property -dict {PACKAGE_PIN D2  IOSTANDARD LVCMOS33} [get_ports {sd_gpio_io[3]}]
+set_property -dict {PACKAGE_PIN A1  IOSTANDARD LVCMOS33} [get_ports {sd_gpio_io[4]}]
+set_property -dict {PACKAGE_PIN E2  IOSTANDARD LVCMOS33} [get_ports {sd_gpio_io[5]}]
+# CMD/DAT0/DAT3 need pullups per the SD spec; CD idles high (inserted = low)
+set_property PULLUP true [get_ports {sd_gpio_io[1]}]
+set_property PULLUP true [get_ports {sd_gpio_io[2]}]
+set_property PULLUP true [get_ports {sd_gpio_io[3]}]
+set_property PULLUP true [get_ports {sd_gpio_io[4]}]

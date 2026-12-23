@@ -77,7 +77,7 @@ package generic_soc_pkg;
     localparam soc_addr_t UartBase      = 32'h1000_0000;
     localparam soc_addr_t QspiBase      = 32'h1001_0000;
     localparam soc_addr_t GpioBase      = 32'h1002_0000;
-    localparam soc_addr_t TimerBase     = 32'h1003_0000;
+    localparam soc_addr_t SdGpioBase    = 32'h1003_0000; // microSD bit-bang bank
     localparam soc_addr_t EthBase       = 32'h1004_0000;
     localparam soc_addr_t OcRamBase     = 32'h2000_0000;
     localparam int unsigned OcRamSize   = 128 * 1024;

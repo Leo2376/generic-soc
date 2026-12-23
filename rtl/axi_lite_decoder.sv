@@ -18,18 +18,18 @@ module axi_lite_decoder (
     output logic [31:0] rdata_o, output logic [1:0] rresp_o,
     output logic        rvalid_o, input logic rready_i,
     // 6 downstream AXI-Lite slaves (index 5 = internal DECERR)
-    output logic [9:0]  sel_o,                       // one-hot slave select (info)
-    output logic [9:0][31:0] awaddr_o,  output logic [9:0] awvalid_o,  input logic [9:0] awready_i,
-    output logic [9:0][31:0] wdata_o,   output logic [9:0] wvalid_o,   input logic [9:0] wready_i,
-    output logic [9:0][3:0]  wstrb_o,
-    input  logic [9:0]       bvalid_i,  output logic [9:0] bready_o,   input logic [9:0][1:0] bresp_i,
-    output logic [9:0][31:0] araddr_o,  output logic [9:0] arvalid_o,  input logic [9:0] arready_i,
-    input  logic [9:0][31:0] rdata_i,   input  logic [9:0] rvalid_i,   output logic [9:0] rready_o,
-    input  logic [9:0][1:0]  rresp_i
+    output logic [11:0] sel_o,                       // one-hot slave select (info)
+    output logic [11:0][31:0] awaddr_o, output logic [11:0] awvalid_o, input logic [11:0] awready_i,
+    output logic [11:0][31:0] wdata_o,  output logic [11:0] wvalid_o,  input logic [11:0] wready_i,
+    output logic [11:0][3:0]  wstrb_o,
+    input  logic [11:0]      bvalid_i,  output logic [11:0] bready_o,  input logic [11:0][1:0] bresp_i,
+    output logic [11:0][31:0] araddr_o, output logic [11:0] arvalid_o, input logic [11:0] arready_i,
+    input  logic [11:0][31:0] rdata_i,  input  logic [11:0] rvalid_i,  output logic [11:0] rready_o,
+    input  logic [11:0][1:0]  rresp_i
 );
 
-    localparam int unsigned NUM_SLAVES = 11;
-    localparam int unsigned ERR_SLAVE  = 10;
+    localparam int unsigned NUM_SLAVES = 12;
+    localparam int unsigned ERR_SLAVE  = 11;
 
     // generic-soc map (see generic_soc_pkg):
     //   0x0010_0000 boot ROM   0x0200_0000 CLINT
@@ -44,6 +44,7 @@ module axi_lite_decoder (
                 4'h0:    return 2; // UART     0x1000_0000
                 4'h1:    return 6; // QSPI     0x1001_0000
                 4'h2:    return 3; // GPIO     0x1002_0000
+                4'h3:    return 10; // SD GPIO  0x1003_0000
                 4'h4:    return 7; // Ethernet 0x1004_0000
                 default: return ERR_SLAVE;
             endcase

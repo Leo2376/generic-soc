@@ -59,6 +59,8 @@ module generic_soc
     output logic        uart_irq_o,
     // GPIO bank (8 pins)
     inout  wire [7:0]   gpio_io,
+    // microSD bit-bang bank
+    inout  wire [5:0]   sd_gpio_io,
     // QSPI config flash (user access after configuration)
     output logic        qspi_cs_o,
     output logic        qspi_sclk_o,
@@ -138,6 +140,7 @@ module generic_soc
         .uart_tx_o    (uart_tx_o),
         .uart_irq_o   (uart_irq_o),
         .gpio_io      (gpio_io),
+        .sd_gpio_io   (sd_gpio_io),
         .qspi_cs_o    (qspi_cs_o),
         .qspi_sclk_o  (qspi_sclk_o),
         .qspi_busy_o  (qspi_busy_o),

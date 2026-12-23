@@ -170,3 +170,27 @@ corruption; wrong BogoMIPS = stale timebase-frequency (BogoMIPS = 2×timebase/1e
   `scripts/regen_slink_regs.sh` to regenerate (needs uv + bender, uses
   deps/serial_link/.venv with peakrdl; output verified byte-identical).
   deps/cva6's dirty hpdcache nested submodule is cosmetic; ignore it.
+
+## microSD persistence (SD bring-up, Dec 22)
+- Stack: `gpio_sd` AXI-Lite bank @0x1003_0000 (decoder slave 10, 6 lines:
+  SCK/CMD/DAT0/CS/CD/RESET) + kernel `gpio-gsoc` driver (DT `gsoc,gpio-axi`)
+  + `spi-gpio` + `mmc_spi` (DT nodes in `sw/n4ddr.dts`). Kernel config keys:
+  SPI_GPIO, MMC_SPI, VFAT_FS (busybox mkdosfs formats the card from the
+  board). Kernel-tree driver files survive a fresh clone via
+  `scripts/kernel_overlay.sh` (sw/kernel-overlay is tracked; the kernel tree
+  itself is gitignored — RUN IT after extracting the kernel or the eth/SD
+  drivers vanish).
+- Board status: full chain probes (`mmc_spi spi0.0: SD/MMC host mmc0`, CD
+  works = inserted), but the test card (new Sandisk 16GB) never answered
+  CMD0 — neither the kernel driver nor a manual shell bit-bang (gpiod
+  gpioset/gpioget per bit, ~30ms/bit). Wiring verified good (CMD/DAT0 pull
+  high, pad loopback OK). Open items when a known-good card is available:
+  hold socket DAT1(E1)/DAT2(F1) high (MIT 6.111 guide; needs bank widened
+  to 8 lines + hog entries + a Vivado run), and retest.
+- Console flood gotcha: with the mmc rescan loop spamming, typed chars get
+  TRUNCATED by RX overrun (e.g. `echo` arrives as `ho`). First command
+  after any flooding must be `dmesg -n 1` (short enough to survive), then
+  interact normally.
+- `busybox devmem` needs CONFIG_DEVMEM=y (enabled in kernel-min.config;
+  note an explicit `# CONFIG_DEVMEM is not set` line in a previous
+  .config overrides `default y` — sed the live .config if needed).

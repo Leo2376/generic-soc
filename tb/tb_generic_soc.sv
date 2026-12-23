@@ -23,6 +23,7 @@ module tb_generic_soc;
     logic uart_rx = 1'b1;
 
     wire [7:0] gpio;
+    wire [5:0] sd_gpio;
 
     // QSPI flash pins (looped to the behavioral flash model)
     logic qspi_cs, qspi_sclk;
@@ -52,6 +53,7 @@ module tb_generic_soc;
         .uart_tx_o    (uart_tx),
         .uart_irq_o   (uart_irq),
         .gpio_io      (gpio),
+        .sd_gpio_io   (sd_gpio),
         .qspi_cs_o    (qspi_cs),
         .qspi_sclk_o  (qspi_sclk),
         .qspi_dq_io   (qspi_dq),

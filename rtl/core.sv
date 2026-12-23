@@ -26,6 +26,8 @@ module core
     output logic        uart_irq_o,
     // GPIO bank (8 pins)
     inout  wire [7:0]   gpio_io,
+    // microSD bit-bang bank (6 pins on the microSD socket)
+    inout  wire [5:0]   sd_gpio_io,
     // QSPI config flash (user access after configuration)
     output logic        qspi_cs_o,
     output logic        qspi_sclk_o,
@@ -423,13 +425,14 @@ module core
     // Peripheral decode (AXI-Lite) + slaves
     // ------------------------------------------------------------------
     // slave index: 0 ROM, 1 CLINT, 2 UART, 3 GPIO, 4 slink1 regs,
-    //              5 slink2 regs, 6 QSPI, 7 Ethernet, 8 PLIC, 9 DECERR
-    logic [10:0][31:0] p_awaddr;  logic [10:0] p_awvalid;  logic [10:0] p_awready;
-    logic [10:0][31:0] p_wdata;   logic [10:0] p_wvalid;   logic [10:0] p_wready;
-    logic [10:0][3:0]  p_wstrb;
-    logic [10:0]       p_bvalid;  logic [10:0] p_bready;   logic [10:0][1:0] p_bresp;
-    logic [10:0][31:0] p_araddr;  logic [10:0] p_arvalid;  logic [10:0] p_arready;
-    logic [10:0][31:0] p_rdata;   logic [10:0] p_rvalid;   logic [10:0] p_rready;
+    //              5 slink2 regs, 6 QSPI, 7 Ethernet, 8 PLIC, 9 scratch,
+    //              11 DECERR
+    logic [11:0][31:0] p_awaddr;  logic [11:0] p_awvalid;  logic [11:0] p_awready;
+    logic [11:0][31:0] p_wdata;   logic [11:0] p_wvalid;   logic [11:0] p_wready;
+    logic [11:0][3:0]  p_wstrb;
+    logic [11:0]       p_bvalid;  logic [11:0] p_bready;   logic [11:0][1:0] p_bresp;
+    logic [11:0][31:0] p_araddr;  logic [11:0] p_arvalid;  logic [11:0] p_arready;
+    logic [11:0][31:0] p_rdata;   logic [11:0] p_rvalid;   logic [11:0] p_rready;
     logic [10:0][1:0]  p_rresp;
 
     axi_lite_decoder u_decoder (
@@ -479,16 +482,36 @@ module core
         .rvalid_o (p_rvalid[9]), .rready_i  (p_rready[9])
     );
 
-    // ---- slave 10: DECERR fallback (always ready, error response) ----
+    // ---- slave 10: microSD bit-bang GPIO bank --------------------------------
+    // bit0 SCK, bit1 CMD(MOSI), bit2 DAT0(MISO), bit3 DAT3(CS),
+    // bit4 CD (card detect), bit5 socket RESET. Driven by spi-gpio +
+    // mmc_spi in Linux (see sw/n4ddr.dts). Reset default: all pins input.
+    gpio_axi #(
+        .WIDTH (6)
+    ) u_gpio_sd (
+        .clk_i    (clk_sys_i),
+        .rst_ni   (rst_sys_ni),
+        .gpio_io  (sd_gpio_io),
+        .awaddr_i (p_awaddr[10]), .awvalid_i (p_awvalid[10]), .awready_o (p_awready[10]),
+        .wdata_i  (p_wdata[10]),  .wvalid_i  (p_wvalid[10]),  .wready_o  (p_wready[10]),
+        .wstrb_i  (p_wstrb[10]),
+        .bresp_o  (p_bresp[10]),  .bvalid_o  (p_bvalid[10]),  .bready_i  (p_bready[10]),
+        .araddr_i (p_araddr[10]),
+        .arvalid_i(p_arvalid[10]),.arready_o (p_arready[10]),
+        .rdata_o  (p_rdata[10]),  .rresp_o   (p_rresp[10]),
+        .rvalid_o (p_rvalid[10]), .rready_i  (p_rready[10])
+    );
+
+    // ---- slave 11: DECERR fallback (always ready, error response) ----
     always_comb begin
-        p_awready[10] = 1'b1;
-        p_wready[10]  = 1'b1;
-        p_bvalid[10]  = 1'b1;   // immediate B response
-        p_arready[10] = 1'b1;
-        p_rvalid[10]  = 1'b1;   // immediate R response
-        p_rdata[10]   = 32'h0;
-        p_bresp[10]   = 2'b10;  // DECERR
-        p_rresp[10]   = 2'b10;
+        p_awready[11] = 1'b1;
+        p_wready[11]  = 1'b1;
+        p_bvalid[11]  = 1'b1;   // immediate B response
+        p_arready[11] = 1'b1;
+        p_rvalid[11]  = 1'b1;   // immediate R response
+        p_rdata[11]   = 32'h0;
+        p_bresp[11]   = 2'b10;  // DECERR
+        p_rresp[11]   = 2'b10;
     end
 
     // ---- slave 0: boot ROM ----

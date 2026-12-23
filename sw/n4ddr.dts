@@ -74,6 +74,40 @@
 			};
 		};
 
+		/* microSD bit-bang GPIO bank (see rtl/core.sv slave 10):
+		   bit0 SCK, bit1 CMD(MOSI), bit2 DAT0(MISO), bit3 DAT3(CS),
+		   bit4 CD, bit5 socket RESET */
+		gpio_sd: gpio@10030000 {
+			compatible = "gsoc,gpio-axi";
+			reg = <0x0 0x10030000 0x0 0x100>;
+			gpio-controller;
+			ngpios = <6>;
+			#gpio-cells = <2>;
+			status = "okay";
+		};
+
+		/* microSD socket wired for SPI mode (Digilent Nexys4 DDR) */
+		spi_sd: spi-sd {
+			compatible = "spi-gpio";
+			sck-gpios  = <&gpio_sd 0 0>;
+			mosi-gpios = <&gpio_sd 1 0>;
+			miso-gpios = <&gpio_sd 2 0>;
+			cs-gpios   = <&gpio_sd 3 0>;
+			num-chipselects = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "okay";
+
+			slot: mmc@0 {
+				compatible = "mmc-spi-slot";
+				reg = <0>;
+				spi-max-frequency = <400000>;
+				voltage-ranges = <3200 3400>;
+				cd-gpios = <&gpio_sd 4 1>; /* inserted = low */
+				status = "okay";
+			};
+		};
+
 		plic0: interrupt-controller@c000000 {
 			compatible = "riscv,plic0";
 			reg = <0x0 0x0c000000 0x0 0x400000>;

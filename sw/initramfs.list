@@ -62,3 +62,8 @@ slink /bin/cp /bin/busybox 0777 0 0
 slink /bin/mv /bin/busybox 0777 0 0
 slink /bin/rm /bin/busybox 0777 0 0
 slink /bin/touch /bin/busybox 0777 0 0
+slink /bin/mkdosfs /bin/busybox 0777 0 0
+slink /bin/mkfs.vfat /bin/busybox 0777 0 0
+slink /bin/fdisk /bin/busybox 0777 0 0
+slink /bin/blockdev /bin/busybox 0777 0 0
+slink /bin/dd /bin/busybox 0777 0 0

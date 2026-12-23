@@ -22,6 +22,9 @@ module top_n4ddr
     // GPIO bank (8 pins on Pmod JA)
     inout  wire [7:0]   gpio_io,
 
+    // microSD bit-bang bank (6 pins on the microSD socket)
+    inout  wire [5:0]   sd_gpio_io,
+
     // QSPI config flash (user access after configuration)
     output logic        qspi_cs_o,        // to FCS_B pin (idle high)
     inout  wire [3:0]  qspi_dq_io,       // DQ[3:0] on the shared config pins
@@ -175,6 +178,7 @@ module top_n4ddr
         .uart_tx_o    (uart_tx_o),
         .uart_irq_o   (uart_irq),
         .gpio_io      (gpio_io),
+        .sd_gpio_io   (sd_gpio_io),
         .qspi_cs_o    (qspi_cs_o),
         .qspi_sclk_o  (qspi_sclk),
         .qspi_busy_o  (qspi_busy),

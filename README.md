@@ -110,13 +110,14 @@ in `rtl/axi_lite_decoder.sv`; constants live in `rtl/generic_soc_pkg.sv`.
 | `0x0C00_0000` | 4 MB | PLIC | 8 | whole 4 MB window mapped (contexts at `0x0C20_0000+`) |
 | `0x1000_0000` | 64 KB | UART0 | 2 | 16550A, 16-deep FIFOs |
 | `0x1001_0000` | 64 KB | QSPI flash ctrl | 6 | read + sector program, x1/x4 |
-| `0x1002_0000` | 64 KB | GPIO | 3 | 8 pins |
+| `0x1002_0000` | 64 KB | GPIO (Pmod JA) | 3 | 8 pins |
+| `0x1003_0000` | 64 KB | GPIO (microSD bank) | 10 | 6 pins: SCK, CMD, DAT0, CS, CD, RESET |
 | `0x1004_0000` | 64 KB | Ethernet RMII | 7 | ethoc-style register set |
 | `0x2000_0000` | 128 KB | OC SRAM scratch | 9 | |
 | `0x6003_0000` | 1 KB | serial link #1 regs | 4 | host die |
 | `0x6004_0000` | 1 KB | serial link #2 regs | 5 | implemented in fpgaddr (APB crosses the link) |
 | `0x8000_0000` | 128 MB | DDR2 | — | full AXI4 bursts through the serial link pair |
-| anything else | — | DECERR | 10 | always-ready error response |
+| anything else | — | DECERR | 11 | always-ready error response |
 
 Slave 5 (slink2 regs) is `ifndef GENERIC_SOC_SIM`: in simulation the slink
 pair does not exist.
@@ -173,6 +174,14 @@ CS# drives FCS_B; DQ[3:0] are the shared config data pins.
 | 0x00 | OUT | output latch |
 | 0x04 | OE | output enable (1 = drive) |
 | 0x08 | IN | synchronized input |
+
+A second instance at `0x1003_0000` (6 lines) bit-bangs the microSD socket in
+SPI mode (SCK, CMD=MOSI, DAT0=MISO, DAT3=CS, CD, RESET) — Linux side:
+`gpio-gsoc` + `spi-gpio` + `mmc_spi` (see `sw/n4ddr.dts`). DAT1/DAT2 of the
+socket are not wired; per the MIT 6.111 SD guide they should ideally be held
+high. Card status at bring-up: wiring verified from the shell (CMD/DAT0
+pullups, CD low = inserted) but the card never answered CMD0 — retest with a
+known-good card before further hardware debugging.
 
 ### 3.5 Ethernet (`0x1004_0000`, RMII MAC, ethoc-style)
 
