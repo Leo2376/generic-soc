@@ -1,0 +1,38 @@
+#!/bin/sh
+W() { busybox devmem 0x10030000 32 $1 > /dev/null; }
+RD() { busybox devmem 0x10030008 32; }
+oe() { busybox devmem 0x10030004 32 47 > /dev/null; }
+oe
+W 10
+echo START
+i=0; while [ $i -lt 40 ]; do W 11; W 10; i=$((i+1)); done
+bit() { if [ $1 = 1 ]; then W 6; W 7; W 6; else W 4; W 5; W 4; fi; }
+byte() { b=$1; j=0; while [ $j -lt 8 ]; do
+  bit $(( (b >> (7-j)) & 1 )); j=$((j+1)); done; }
+rsp() { r=""; j=0; while [ $j -lt 72 ]; do
+  W 5
+  v=$(RD)
+  r="$r$(( (v >> 2) & 1 ))"
+  W 4
+  j=$((j+1)); done
+  echo "RESP $2 = $r"; }
+echo C0
+byte 64; byte 0; byte 0; byte 0; byte 0; byte 149
+rsp x C0
+echo C59
+byte 89; byte 0; byte 0; byte 0; byte 1; byte 17
+rsp x C59
+echo C8
+byte 72; byte 0; byte 0; byte 1; byte 170; byte 135
+rsp x C8
+echo ACMD41
+k=0; while [ $k -lt 8 ]; do
+byte 119; byte 0; byte 0; byte 0; byte 0; byte 101
+rsp x C55
+byte 105; byte 64; byte 255; byte 128; byte 0; byte 23
+rsp x C41
+k=$((k+1)); done
+echo C58
+byte 58; byte 0; byte 0; byte 0; byte 0; byte 105
+rsp x C58
+W 10

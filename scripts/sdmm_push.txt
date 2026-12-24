@@ -1,0 +1,20 @@
+cat > /tmp/sdmm.sh <<'XEOF'
+#!/bin/sh
+W() { busybox devmem 0x10030000 32 $1 > /dev/null; }
+RD() { busybox devmem 0x10030008 32; }
+busybox devmem 0x10030004 32 15 > /dev/null
+W 14
+i=0; while [ $i -lt 40 ]; do W 15; W 14; i=$((i+1)); done
+bit() { if [ $1 = 1 ]; then W 6; W 7; W 6; else W 4; W 5; W 4; fi; }
+byte() { b=$1; j=0; while [ $j -lt 8 ]; do
+  bit $(( (b >> (7-j)) & 1 )); j=$((j+1)); done; }
+byte 64; byte 0; byte 0; byte 0; byte 0; byte 149
+r=""; j=0; while [ $j -lt 64 ]; do
+  W 5
+  v=$(RD)
+  r="$r$(( (v >> 2) & 1 ))"
+  W 4
+  j=$((j+1)); done
+W 14
+echo R1=$r
+XEOF

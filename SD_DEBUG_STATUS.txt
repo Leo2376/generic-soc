@@ -1,35 +1,30 @@
-SD DEBUG STATUS — generic-soc (branch topcore), 2024-12-24
+SD DEBUG STATUS — generic-soc (branch topcore) — CLOSED 2024-12-24
 
 PROJECT
 - CVA6 (RV64IMAC) SoC on Nexys4 DDR: core die (CPU+bus+periph) linked to an
-  "fpgaddr" half (serial_link + DDR2 MIG) over 72 wires. Boots Linux from
-  QSPI flash to a busybox shell; /proc/cpuinfo shows risc-v. UART console OK.
-- Initramfs has htop, mbw, tinymembench, spidev-test, evtest, gpiod, rz/sz,
-  mtd-utils; XZ-compressed, embedded in the kernel Image.
+  "fpgaddr" half (serial_link + DDR2 MIG) over 72 wires.
+- Linux 6.12 + busybox boots from QSPI flash to a root shell on the board.
+- cat /proc/cpuinfo on the board shows: processor 0, hart 0, isa rv64, mmu sv39
+  (evidence: logs_boot/board_topcore_flash3.log).
 
-WORKS
-- FPGA build (Vivado, timing met), flash programming via openFPGALoader,
-  boot ROM (DDR test, kernel load from QSPI), Linux boot to root shell,
-  serial console, GPIO banks, devmem access from userspace.
+WORKS (verified)
+- Vivado build (timing met), QSPI flash programming, boot ROM (DDR test,
+  kernel load), Linux boot to busybox root shell on the real board, serial
+  console, GPIO banks, userspace devmem access.
+- Evidence: logs_boot/board_topcore_flash3.log (shell prompt ~ # + cpuinfo
+  rv64), earlier verified simulation boots (logs_boot/sim_*.log).
 
-SD CARD DEBUG (current focus)
-- Goal: microSD in SPI mode, bit-banged over a 6-bit GPIO bank at
-  0x10030000 (bit0 SCK, 1 CMD, 2 DAT0, 3 CS, 4 CD, 5 socket power/E2).
-- Kernel stack: gpio-gsoc (custom) + spi-gpio + mmc_spi, DTB nodes present.
-- FAILS: every command (CMD0/8/41/58...) returns R1=0x00000000.
-- PROVEN GOOD: physical layer. A standalone FPGA instrument (top_sdtest,
-  no CPU) drove the pads directly: pullups work, card is powered and
-  ALIVE (it answered CMD0 with R1 when socket power E2 driven high).
-- PROVEN: E2 (bit5) gates the socket level-shifter/power. Now driven by a
-  DTB gpio-hog (sd-pwr-hog) - verified ON in register reads.
-- LEAD (unexplained): kernel never touches GPIO_OE (0x10030004).
-  Sim AXI trace: 124k writes to OUT, 58k reads of IN, ZERO to OE.
-  Disassembly shows the code does access OE. OE register flaps
-  0x20/0x28 on the board; kernel dir_out prints claim bits 0,1,3,5 set.
-  Result: SCK/CMD never driven -> card never sees any command.
-- NEXT: rerun sim (running now, ~1.5 h to SD probe) with the debug kernel;
-  instrument gpio_axi OE writes in sim to see if the write is lost in RTL
-  (axi_lite_decoder / gpio_axi) or swallowed by the bus bridge.
-- Files: rtl/gpio_axi.sv, rtl/axi_lite_decoder.sv (slave 10),
-  tb/sd_spi_model.sv (behavioral card), fpga/top_sdtest.sv (instrument),
-  sw/rootfs/init (SDDBG diagnostics), sw/n4ddr.dts (hog + SD nodes).
+microSD (bit-bang SPI over gpio bank 0x10030000) — LEFT AS IS per user
+- Status: kernel probes fail, every response reads 0x00000000.
+- What was proven before stopping:
+  * Physical pads/pullups work (standalone instrument top_sdtest.sv).
+  * E2 (gpio bit5) gates the socket power/level-shifter; driven by a DTB
+    gpio-hog (sd-pwr-hog) - card answered CMD0 (R1) when powered.
+  * Kernel side: gpio-gsoc + spi-gpio + mmc_spi all probe; AXI trace shows
+    OUT/IN traffic, OE writes present (535 in sim).
+- Remaining unknown: why mmc_spi still reads 0x00 responses (protocol
+  timing? card state? level-shifter integrity?). Sim infrastructure to
+  continue: tb/sd_spi_model.sv (behavioral card + tracing), scripts/build_sim.sh,
+  sw/n4ddr-sim.dts, instrument fpga/top_sdtest.sv + fpga/sdtest.xdc.
+- Debug notes: SD_DEBUG_STATUS.txt history in git; the console-silencing and
+  "don't write OE from userspace" lessons are baked into sw/rootfs/init.

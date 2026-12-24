@@ -55,17 +55,15 @@ module sd_spi_model (
             idle_ones  <= '0;
             cmd_now    <= 1'b0;
             sck_cnt <= sck_cnt + 1;
-            cmd_bitcnt <= '0;
-            idle_ones  <= '0;
-            cmd_now    <= 1'b0;
         end else begin
             cmd_now <= 1'b0;
-            if (idle_ones < 4'd8)
-                idle_ones <= idle_ones + (cmd_i ? 4'd1 : 4'd0);
-            else if (cmd_bitcnt == 0 && !cmd_i) begin
-                cmd_sr    <= {cmd_sr[46:0], 1'b0};        // start bit
-                cmd_bitcnt <= 7'd1;
-            end else if (cmd_bitcnt != 0) begin
+            if (cmd_bitcnt == 0) begin
+                // first bit after CS low = start bit (0)
+                if (!cmd_i) begin
+                    cmd_sr    <= {cmd_sr[46:0], 1'b0};
+                    cmd_bitcnt <= 7'd1;
+                end
+            end else begin
                 cmd_sr     <= {cmd_sr[46:0], cmd_i};
                 cmd_bitcnt <= cmd_bitcnt + 7'd1;
                 if (cmd_bitcnt == 7'd47)
@@ -103,7 +101,7 @@ module sd_spi_model (
     logic [7:0]  tx_byte_val;
 
     logic dat0_oe = 1'b0, dat0_out = 1'b1;
-    assign sd_io[2] = dat0_oe ? dat0_out : 1'bz;
+    assign sd_io[2] = dat0_oe ? dat0_out : 1'b1;
 
     // ---- posedge sck: decode commands, capture write data -------------
     always_ff @(posedge sck or negedge pwr) begin

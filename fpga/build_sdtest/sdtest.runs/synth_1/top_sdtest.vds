@@ -1,0 +1,279 @@
+#-----------------------------------------------------------
+# Vivado v2025.2 (64-bit)
+# SW Build 6299465 on Fri Nov 14 12:34:56 MST 2025
+# IP Build 6300035 on Fri Nov 14 10:48:45 MST 2025
+# SharedData Build 6298862 on Thu Nov 13 04:50:51 MST 2025
+# Start of session at: Wed Dec 23 15:09:36 2026
+# Process ID         : 195084
+# Current directory  : /home/leo/prj/github/generic-soc/fpga/build_sdtest/sdtest.runs/synth_1
+# Command line       : vivado -log top_sdtest.vds -product Vivado -mode batch -messageDb vivado.pb -notrace -source top_sdtest.tcl
+# Log file           : /home/leo/prj/github/generic-soc/fpga/build_sdtest/sdtest.runs/synth_1/top_sdtest.vds
+# Journal file       : /home/leo/prj/github/generic-soc/fpga/build_sdtest/sdtest.runs/synth_1/vivado.jou
+# Running On         : pop-os
+# Platform           : Pop
+# Operating System   : Pop!_OS 24.04 LTS
+# Processor Detail   : Intel(R) Xeon(R) CPU           X5650  @ 2.67GHz
+# CPU Frequency      : 2004.107 MHz
+# CPU Physical cores : 6
+# CPU Logical cores  : 12
+# Host memory        : 16752 MB
+# Swap memory        : 16753 MB
+# Total Virtual      : 33506 MB
+# Available Virtual  : 21353 MB
+#-----------------------------------------------------------
+source top_sdtest.tcl -notrace
+Command: synth_design -top top_sdtest -part xc7a100tcsg324-1
+Starting synth_design
+Attempting to get a license for feature 'Synthesis' and/or device 'xc7a100t'
+INFO: [Common 17-349] Got license for feature 'Synthesis' and/or device 'xc7a100t'
+INFO: [Device 21-403] Loading part xc7a100tcsg324-1
+INFO: [Synth 8-7079] Multithreading enabled for synth_design using a maximum of 7 processes.
+INFO: [Synth 8-7078] Launching helper process for spawning children vivado processes
+INFO: [Synth 8-7075] Helper process launched with PID 195153
+---------------------------------------------------------------------------------
+Starting RTL Elaboration : Time (s): cpu = 00:00:08 ; elapsed = 00:00:08 . Memory (MB): peak = 2223.215 ; gain = 483.875 ; free physical = 2275 ; free virtual = 19116
+---------------------------------------------------------------------------------
+WARNING: [Synth 8-6901] identifier 'uart_done' is used before its declaration [/home/leo/prj/github/generic-soc/fpga/top_sdtest.sv:84]
+INFO: [Synth 8-6157] synthesizing module 'top_sdtest' [/home/leo/prj/github/generic-soc/fpga/top_sdtest.sv:9]
+INFO: [Synth 8-155] case statement is not full and has no default [/home/leo/prj/github/generic-soc/fpga/top_sdtest.sv:62]
+INFO: [Synth 8-6155] done synthesizing module 'top_sdtest' (0#1) [/home/leo/prj/github/generic-soc/fpga/top_sdtest.sv:9]
+WARNING: [Synth 8-3917] design top_sdtest has port sd_reset driven by constant 1
+WARNING: [Synth 8-7129] Port cpu_resetn in module top_sdtest is either unconnected or has no load
+WARNING: [Synth 8-7129] Port uart_rx in module top_sdtest is either unconnected or has no load
+---------------------------------------------------------------------------------
+Finished RTL Elaboration : Time (s): cpu = 00:00:11 ; elapsed = 00:00:12 . Memory (MB): peak = 2310.184 ; gain = 570.844 ; free physical = 2156 ; free virtual = 18998
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Handling Custom Attributes
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Handling Custom Attributes : Time (s): cpu = 00:00:11 ; elapsed = 00:00:12 . Memory (MB): peak = 2322.059 ; gain = 582.719 ; free physical = 2156 ; free virtual = 18998
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished RTL Optimization Phase 1 : Time (s): cpu = 00:00:11 ; elapsed = 00:00:12 . Memory (MB): peak = 2322.059 ; gain = 582.719 ; free physical = 2156 ; free virtual = 18998
+---------------------------------------------------------------------------------
+Netlist sorting complete. Time (s): cpu = 00:00:00.01 ; elapsed = 00:00:00.01 . Memory (MB): peak = 2322.059 ; gain = 0.000 ; free physical = 2156 ; free virtual = 18998
+INFO: [Project 1-570] Preparing netlist for logic optimization
+
+Processing XDC Constraints
+Initializing timing engine
+Parsing XDC File [/home/leo/prj/github/generic-soc/fpga/sdtest.xdc]
+Finished Parsing XDC File [/home/leo/prj/github/generic-soc/fpga/sdtest.xdc]
+INFO: [Project 1-236] Implementation specific constraints were found while reading constraint file [/home/leo/prj/github/generic-soc/fpga/sdtest.xdc]. These constraints will be ignored for synthesis but will be used in implementation. Impacted constraints are listed in the file [.Xil/top_sdtest_propImpl.xdc].
+Resolution: To avoid this warning, move constraints listed in [.Xil/top_sdtest_propImpl.xdc] to another XDC file and exclude this new file from synthesis with the used_in_synthesis property (File Properties dialog in GUI) and re-run elaboration/synthesis.
+Completed Processing XDC Constraints
+
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 2446.797 ; gain = 0.000 ; free physical = 2115 ; free virtual = 18956
+INFO: [Project 1-111] Unisim Transformation Summary:
+No Unisim elements were transformed.
+
+Constraint Validation Runtime : Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 2446.832 ; gain = 0.000 ; free physical = 2114 ; free virtual = 18956
+---------------------------------------------------------------------------------
+Finished Constraint Validation : Time (s): cpu = 00:00:24 ; elapsed = 00:00:24 . Memory (MB): peak = 2446.832 ; gain = 707.492 ; free physical = 2204 ; free virtual = 19046
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Loading Part and Timing Information
+---------------------------------------------------------------------------------
+Loading part: xc7a100tcsg324-1
+---------------------------------------------------------------------------------
+Finished Loading Part and Timing Information : Time (s): cpu = 00:00:24 ; elapsed = 00:00:24 . Memory (MB): peak = 2454.801 ; gain = 715.461 ; free physical = 2204 ; free virtual = 19046
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Applying 'set_property' XDC Constraints
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished applying 'set_property' XDC Constraints : Time (s): cpu = 00:00:24 ; elapsed = 00:00:24 . Memory (MB): peak = 2454.801 ; gain = 715.461 ; free physical = 2200 ; free virtual = 19042
+---------------------------------------------------------------------------------
+WARNING: [Synth 8-3936] Found unconnected internal register 'resp64_reg' and it is trimmed from '64' to '63' bits. [/home/leo/prj/github/generic-soc/fpga/top_sdtest.sv:98]
+INFO: [Synth 8-802] inferred FSM for state register 'state_reg' in module 'top_sdtest'
+---------------------------------------------------------------------------------------------------
+                   State |                     New Encoding |                Previous Encoding 
+---------------------------------------------------------------------------------------------------
+*
+                S_INIT80 |                              000 |                             0000
+                   S_CMD |                              001 |                             0001
+                  S_RESP |                              010 |                             0010
+               S_PADLINE |                              011 |                             0011
+                   S_GAP |                              100 |                             0100
+---------------------------------------------------------------------------------------------------
+INFO: [Synth 8-3354] encoded FSM with state register 'state_reg' using encoding 'sequential' in module 'top_sdtest'
+---------------------------------------------------------------------------------
+Finished RTL Optimization Phase 2 : Time (s): cpu = 00:00:25 ; elapsed = 00:00:25 . Memory (MB): peak = 2454.801 ; gain = 715.461 ; free physical = 2200 ; free virtual = 19042
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start RTL Component Statistics 
+---------------------------------------------------------------------------------
+Detailed RTL Component Info : 
++---Adders : 
+	   2 Input   10 Bit       Adders := 1     
+	   2 Input    9 Bit       Adders := 1     
+	   2 Input    8 Bit       Adders := 1     
+	   2 Input    7 Bit       Adders := 15    
+	   2 Input    6 Bit       Adders := 1     
+	   2 Input    5 Bit       Adders := 1     
+	   2 Input    4 Bit       Adders := 1     
++---Registers : 
+	               63 Bit    Registers := 1     
+	               48 Bit    Registers := 1     
+	               10 Bit    Registers := 2     
+	                9 Bit    Registers := 1     
+	                8 Bit    Registers := 1     
+	                6 Bit    Registers := 1     
+	                5 Bit    Registers := 1     
+	                4 Bit    Registers := 1     
+	                1 Bit    Registers := 6     
++---Muxes : 
+	   6 Input   48 Bit        Muxes := 1     
+	   2 Input   10 Bit        Muxes := 5     
+	   6 Input    8 Bit        Muxes := 1     
+	   2 Input    7 Bit        Muxes := 15    
+	   6 Input    6 Bit        Muxes := 1     
+	   2 Input    5 Bit        Muxes := 1     
+	   6 Input    3 Bit        Muxes := 1     
+	   2 Input    1 Bit        Muxes := 15    
+	   6 Input    1 Bit        Muxes := 9     
+---------------------------------------------------------------------------------
+Finished RTL Component Statistics 
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Part Resource Summary
+---------------------------------------------------------------------------------
+Part Resources:
+DSPs: 240 (col length:80)
+BRAMs: 270 (col length: RAMB18 80 RAMB36 40)
+---------------------------------------------------------------------------------
+Finished Part Resource Summary
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Cross Boundary and Area Optimization
+---------------------------------------------------------------------------------
+WARNING: [Synth 8-3936] Found unconnected internal register 'resp64_reg' and it is trimmed from '63' to '62' bits. [/home/leo/prj/github/generic-soc/fpga/top_sdtest.sv:98]
+WARNING: [Synth 8-3917] design top_sdtest has port sd_reset driven by constant 1
+WARNING: [Synth 8-7129] Port cpu_resetn in module top_sdtest is either unconnected or has no load
+WARNING: [Synth 8-7129] Port uart_rx in module top_sdtest is either unconnected or has no load
+---------------------------------------------------------------------------------
+Finished Cross Boundary and Area Optimization : Time (s): cpu = 00:00:30 ; elapsed = 00:00:30 . Memory (MB): peak = 2454.801 ; gain = 715.461 ; free physical = 2248 ; free virtual = 19096
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Applying XDC Timing Constraints
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Applying XDC Timing Constraints : Time (s): cpu = 00:00:39 ; elapsed = 00:00:40 . Memory (MB): peak = 2501.801 ; gain = 762.461 ; free physical = 2140 ; free virtual = 18988
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Timing Optimization
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Timing Optimization : Time (s): cpu = 00:00:41 ; elapsed = 00:00:42 . Memory (MB): peak = 2538.848 ; gain = 799.508 ; free physical = 2092 ; free virtual = 18940
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Technology Mapping
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Technology Mapping : Time (s): cpu = 00:00:41 ; elapsed = 00:00:42 . Memory (MB): peak = 2546.855 ; gain = 807.516 ; free physical = 2081 ; free virtual = 18928
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start IO Insertion
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Flattening Before IO Insertion
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Flattening Before IO Insertion
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Final Netlist Cleanup
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Final Netlist Cleanup
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished IO Insertion : Time (s): cpu = 00:00:47 ; elapsed = 00:00:48 . Memory (MB): peak = 2704.668 ; gain = 965.328 ; free physical = 1931 ; free virtual = 18779
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Renaming Generated Instances
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Renaming Generated Instances : Time (s): cpu = 00:00:47 ; elapsed = 00:00:48 . Memory (MB): peak = 2704.668 ; gain = 965.328 ; free physical = 1931 ; free virtual = 18779
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Rebuilding User Hierarchy
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Rebuilding User Hierarchy : Time (s): cpu = 00:00:48 ; elapsed = 00:00:48 . Memory (MB): peak = 2704.668 ; gain = 965.328 ; free physical = 2058 ; free virtual = 18906
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Renaming Generated Ports
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Renaming Generated Ports : Time (s): cpu = 00:00:48 ; elapsed = 00:00:48 . Memory (MB): peak = 2704.668 ; gain = 965.328 ; free physical = 2058 ; free virtual = 18906
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Handling Custom Attributes
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Handling Custom Attributes : Time (s): cpu = 00:00:48 ; elapsed = 00:00:48 . Memory (MB): peak = 2704.668 ; gain = 965.328 ; free physical = 2058 ; free virtual = 18906
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Renaming Generated Nets
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Finished Renaming Generated Nets : Time (s): cpu = 00:00:48 ; elapsed = 00:00:48 . Memory (MB): peak = 2704.668 ; gain = 965.328 ; free physical = 2058 ; free virtual = 18906
+---------------------------------------------------------------------------------
+---------------------------------------------------------------------------------
+Start Writing Synthesis Report
+---------------------------------------------------------------------------------
+
+Report BlackBoxes: 
++-+--------------+----------+
+| |BlackBox name |Instances |
++-+--------------+----------+
++-+--------------+----------+
+
+Report Cell Usage: 
++------+------+------+
+|      |Cell  |Count |
++------+------+------+
+|1     |BUFG  |     1|
+|2     |LUT1  |     4|
+|3     |LUT2  |    15|
+|4     |LUT3  |    38|
+|5     |LUT4  |    42|
+|6     |LUT5  |    31|
+|7     |LUT6  |    71|
+|8     |MUXF7 |    16|
+|9     |MUXF8 |     8|
+|10    |FDRE  |   164|
+|11    |FDSE  |     4|
+|12    |IBUF  |     3|
+|13    |IOBUF |     1|
+|14    |OBUF  |     4|
++------+------+------+
+---------------------------------------------------------------------------------
+Finished Writing Synthesis Report : Time (s): cpu = 00:00:48 ; elapsed = 00:00:48 . Memory (MB): peak = 2704.668 ; gain = 965.328 ; free physical = 2058 ; free virtual = 18906
+---------------------------------------------------------------------------------
+Synthesis finished with 0 errors, 0 critical warnings and 5 warnings.
+Synthesis Optimization Runtime : Time (s): cpu = 00:00:44 ; elapsed = 00:00:45 . Memory (MB): peak = 2704.668 ; gain = 840.555 ; free physical = 2051 ; free virtual = 18899
+Synthesis Optimization Complete : Time (s): cpu = 00:00:48 ; elapsed = 00:00:48 . Memory (MB): peak = 2704.676 ; gain = 965.328 ; free physical = 2051 ; free virtual = 18899
+INFO: [Project 1-571] Translating synthesized netlist
+Netlist sorting complete. Time (s): cpu = 00:00:00.01 ; elapsed = 00:00:00 . Memory (MB): peak = 2704.676 ; gain = 0.000 ; free physical = 2199 ; free virtual = 19047
+INFO: [Netlist 29-17] Analyzing 25 Unisim elements for replacement
+INFO: [Netlist 29-28] Unisim Transformation completed in 5 CPU seconds
+INFO: [Project 1-570] Preparing netlist for logic optimization
+INFO: [Opt 31-138] Pushed 0 inverter(s) to 0 load pin(s).
+Netlist sorting complete. Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 2760.695 ; gain = 0.000 ; free physical = 2204 ; free virtual = 19052
+INFO: [Project 1-111] Unisim Transformation Summary:
+  A total of 1 instances were transformed.
+  IOBUF => IOBUF (IBUF, OBUFT): 1 instance 
+
+Synth Design complete | Checksum: 63ff3465
+INFO: [Common 17-83] Releasing license: Synthesis
+20 Infos, 9 Warnings, 0 Critical Warnings and 0 Errors encountered.
+synth_design completed successfully
+synth_design: Time (s): cpu = 00:01:03 ; elapsed = 00:00:58 . Memory (MB): peak = 2760.730 ; gain = 1137.695 ; free physical = 2194 ; free virtual = 19043
+INFO: [Common 17-2834] synth_design peak Physical Memory [PSS] (MB): overall = 1882.670; main = 1828.026; forked = 280.112
+INFO: [Common 17-2834] synth_design peak Virtual Memory [VSS] (MB): overall = 3551.867; main = 2760.699; forked = 1028.031
+Write ShapeDB Complete: Time (s): cpu = 00:00:00 ; elapsed = 00:00:00 . Memory (MB): peak = 2784.707 ; gain = 0.000 ; free physical = 2194 ; free virtual = 19043
+INFO: [Common 17-1381] The checkpoint '/home/leo/prj/github/generic-soc/fpga/build_sdtest/sdtest.runs/synth_1/top_sdtest.dcp' has been generated.
+INFO: [Vivado 12-24828] Executing command : report_utilization -file top_sdtest_utilization_synth.rpt -pb top_sdtest_utilization_synth.pb
+INFO: [Common 17-206] Exiting Vivado at Wed Dec 23 15:10:43 2026...
