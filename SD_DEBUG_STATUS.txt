@@ -1,0 +1,35 @@
+SD DEBUG STATUS — generic-soc (branch topcore), 2024-12-24
+
+PROJECT
+- CVA6 (RV64IMAC) SoC on Nexys4 DDR: core die (CPU+bus+periph) linked to an
+  "fpgaddr" half (serial_link + DDR2 MIG) over 72 wires. Boots Linux from
+  QSPI flash to a busybox shell; /proc/cpuinfo shows risc-v. UART console OK.
+- Initramfs has htop, mbw, tinymembench, spidev-test, evtest, gpiod, rz/sz,
+  mtd-utils; XZ-compressed, embedded in the kernel Image.
+
+WORKS
+- FPGA build (Vivado, timing met), flash programming via openFPGALoader,
+  boot ROM (DDR test, kernel load from QSPI), Linux boot to root shell,
+  serial console, GPIO banks, devmem access from userspace.
+
+SD CARD DEBUG (current focus)
+- Goal: microSD in SPI mode, bit-banged over a 6-bit GPIO bank at
+  0x10030000 (bit0 SCK, 1 CMD, 2 DAT0, 3 CS, 4 CD, 5 socket power/E2).
+- Kernel stack: gpio-gsoc (custom) + spi-gpio + mmc_spi, DTB nodes present.
+- FAILS: every command (CMD0/8/41/58...) returns R1=0x00000000.
+- PROVEN GOOD: physical layer. A standalone FPGA instrument (top_sdtest,
+  no CPU) drove the pads directly: pullups work, card is powered and
+  ALIVE (it answered CMD0 with R1 when socket power E2 driven high).
+- PROVEN: E2 (bit5) gates the socket level-shifter/power. Now driven by a
+  DTB gpio-hog (sd-pwr-hog) - verified ON in register reads.
+- LEAD (unexplained): kernel never touches GPIO_OE (0x10030004).
+  Sim AXI trace: 124k writes to OUT, 58k reads of IN, ZERO to OE.
+  Disassembly shows the code does access OE. OE register flaps
+  0x20/0x28 on the board; kernel dir_out prints claim bits 0,1,3,5 set.
+  Result: SCK/CMD never driven -> card never sees any command.
+- NEXT: rerun sim (running now, ~1.5 h to SD probe) with the debug kernel;
+  instrument gpio_axi OE writes in sim to see if the write is lost in RTL
+  (axi_lite_decoder / gpio_axi) or swallowed by the bus bridge.
+- Files: rtl/gpio_axi.sv, rtl/axi_lite_decoder.sv (slave 10),
+  tb/sd_spi_model.sv (behavioral card), fpga/top_sdtest.sv (instrument),
+  sw/rootfs/init (SDDBG diagnostics), sw/n4ddr.dts (hog + SD nodes).

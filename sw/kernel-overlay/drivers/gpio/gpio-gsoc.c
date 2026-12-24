@@ -82,6 +82,7 @@ static int gsoc_gpio_direction_output(struct gpio_chip *gc, unsigned int off,
 
 	raw_spin_lock_irqsave(&g->lock, flags);
 	/* latch the value before enabling the driver */
+	pr_info("gsoc-gpio: dir_out off=%u val=%d\n", off, val);
 	v = readl(g->base + GSOC_GPIO_OUT);
 	if (val)
 		v |= BIT(off);
@@ -126,6 +127,7 @@ static int gsoc_gpio_probe(struct platform_device *pdev)
 	g->gc.base = -1;
 	g->gc.ngpio = ngpios;
 
+	pr_info("gsoc-gpio: probe base=0x%p ngpios=%u\n", g->base, ngpios);
 	ret = devm_gpiochip_add_data(dev, &g->gc, g);
 	if (ret)
 		return dev_err_probe(dev, ret, "gpiochip_add_data failed\n");

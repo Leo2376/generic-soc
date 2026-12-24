@@ -20,33 +20,23 @@ ip link set lo up 2>/dev/null
 ip link set eth0 up 2>/dev/null && echo "eth0: up"
 udhcpc -i eth0 -n -q 2>/dev/null &
 
-# ---- microSD socket power/reset (bit5 = E2) ---------------------------
-# Pulse the socket reset/power line: 100 ms low (card power/reset cycle),
-# then high. This recovers cards wedged by earlier probe attempts.
-busybox devmem 0x10030000 32 0x00000000   # OUT bit5 = 0
-busybox devmem 0x10030004 32 0x00000020   # OE  bit5 = drive
-usleep 100000
-busybox devmem 0x10030000 32 0x00000020   # OUT bit5 = 1
-usleep 100000
+# NOTE: do NOT touch the gpio bank OE/OUT here — the kernel's spi-gpio
+# driver owns the SD pins and the DTB gpio-hog drives the socket power
+# (bit5). Any userspace OE write destroys the SPI output enables.
 
-# ---- one-shot microSD diagnostic burst (console now quiet) ------------
+# ---- read-only diagnostic burst after the mmc probe had its chance ----
 (
-  sleep 25   # let the kernel's mmc probe rounds run first
+  sleep 30
   echo "SDDBG BEGIN"
   echo -n "SDDBG gpio IN : "; busybox devmem 0x10030008
   echo -n "SDDBG gpio OE : "; busybox devmem 0x10030004
   echo -n "SDDBG gpio OUT: "; busybox devmem 0x10030000
-  # loopback: drive each of bits 0..3 high one at a time, read back
-  for b in 0 1 2 3; do
-    oe=$((1 << b)); v=$((1 << b))
-    busybox devmem 0x10030004 32 $oe >/dev/null
-    busybox devmem 0x10030000 32 $v  >/dev/null
-    echo "SDDBG lb bit$b drive1 read: $(busybox devmem 0x10030008)"
-    busybox devmem 0x10030000 32 0 >/dev/null
-  done
-  busybox devmem 0x10030004 32 0 >/dev/null
   echo "SDDBG END"
+  # 10 s window of kernel logs to watch live rescan rounds
+  echo 7 > /proc/sys/kernel/printk
+  sleep 12
   echo 0 > /proc/sys/kernel/printk
+  echo "SDDBG WATCH DONE"
 ) &
 
 exec cttyhack sh

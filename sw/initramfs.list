@@ -27,10 +27,10 @@ slink /bin/poweroff /bin/busybox 0777 0 0
 slink /bin/reboot /bin/busybox 0777 0 0
 slink /bin/grep /bin/busybox 0777 0 0
 slink /bin/mkdir /bin/busybox 0777 0 0
-file /bin/nano /tmp/pkgs/nano-8.1/src/nano 0755 0 0
-file /bin/gawk /tmp/pkgs/gawk-5.3.1/gawk 0755 0 0
-file /bin/make /tmp/pkgs/make-4.4.1/make 0755 0 0
-file /bin/dhrystone /tmp/pkgs/dhrystone 0755 0 0
+file /bin/nano /home/leo/prj/github/generic-soc/sw/rootfs-extra/bin/nano 0755 0 0
+file /bin/gawk /home/leo/prj/github/generic-soc/sw/rootfs-extra/bin/gawk 0755 0 0
+file /bin/make /home/leo/prj/github/generic-soc/sw/rootfs-extra/bin/make 0755 0 0
+file /bin/dhrystone /home/leo/prj/github/generic-soc/sw/rootfs-extra/bin/dhrystone 0755 0 0
 file /bin/htop /home/leo/prj/github/generic-soc/sw/rootfs-extra/bin/htop 0755 0 0
 file /bin/mbw /home/leo/prj/github/generic-soc/sw/rootfs-extra/bin/mbw 0755 0 0
 file /bin/tinymembench /home/leo/prj/github/generic-soc/sw/rootfs-extra/bin/tinymembench 0755 0 0
@@ -67,3 +67,4 @@ slink /bin/mkfs.vfat /bin/busybox 0777 0 0
 slink /bin/fdisk /bin/busybox 0777 0 0
 slink /bin/blockdev /bin/busybox 0777 0 0
 slink /bin/dd /bin/busybox 0777 0 0
+file /bin/sdtest3 /home/leo/prj/github/generic-soc/sw/rootfs-extra/bin/sdtest3 0755 0 0

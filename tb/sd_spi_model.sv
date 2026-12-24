@@ -43,6 +43,7 @@ module sd_spi_model (
     logic [6:0]  cmd_bitcnt;
     logic [3:0]  idle_ones;
     logic        cmd_now;
+    logic [31:0] sck_cnt = 0;
 
     always_ff @(posedge sck or negedge pwr) begin
         if (!pwr) begin
@@ -50,6 +51,10 @@ module sd_spi_model (
             idle_ones  <= '0;
             cmd_now    <= 1'b0;
         end else if (cs_n) begin
+            cmd_bitcnt <= '0;
+            idle_ones  <= '0;
+            cmd_now    <= 1'b0;
+            sck_cnt <= sck_cnt + 1;
             cmd_bitcnt <= '0;
             idle_ones  <= '0;
             cmd_now    <= 1'b0;
@@ -145,6 +150,8 @@ module sd_spi_model (
 
             // ---- command decode ----
             if (cmd_now) begin
+                $display("[SDM] t=%0t CMD%0d arg=%08h cs=%b (sck#%0d)",
+                         $time, cmd_idx, cmd_arg, cs_n, sck_cnt);
                 case (cmd_idx)
                     6'd0: begin // GO_IDLE_STATE -> enter SPI mode
                         ready      <= 1'b0;

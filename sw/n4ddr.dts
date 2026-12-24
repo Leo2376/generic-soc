@@ -84,6 +84,16 @@
 			ngpios = <6>;
 			#gpio-cells = <2>;
 			status = "okay";
+
+			/* E2 (bit5) gates the socket level-shifter/power. If left
+			   floating the card lines clamp low and the card is dead.
+			   Hog it high so it is driven from gpiochip registration. */
+			sd-pwr-hog {
+				gpio-hog;
+				gpios = <5 0>;
+				output-high;
+				line-name = "sd-socket-power";
+			};
 		};
 
 		/* microSD socket wired for SPI mode (Digilent Nexys4 DDR) */

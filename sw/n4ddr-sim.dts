@@ -84,6 +84,13 @@
 			ngpios = <6>;
 			#gpio-cells = <2>;
 			status = "okay";
+
+			sd-pwr-hog {
+				gpio-hog;
+				gpios = <5 0>;
+				output-high;
+				line-name = "sd-socket-power";
+			};
 		};
 
 		/* microSD socket wired for SPI mode (behavioral card model in tb) */
