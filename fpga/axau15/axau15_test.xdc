@@ -18,6 +18,10 @@ create_clock -period 5.000 -name sys_clk [get_ports sys_clk_p]
 set_property CLOCK_DEDICATED_ROUTE BACKBONE [get_nets clk_ibuf]
 
 # --- UART (CP2102GM mini-USB), BANK86 @ 3.3 V -----------------------------
+# Manual §3.5 Table 3.5.1: UART1_RXD = A12 (FPGA input), UART1_TXD = A13
+# (FPGA output). Verified 2026-12-24: original assignment is correct; the
+# earlier echo failures were caused by the clk_wiz input-freq bug (2x baud),
+# not by pin swapping.
 set_property -dict {PACKAGE_PIN A12   IOSTANDARD LVCMOS33} [get_ports uart_rx_i]
 set_property -dict {PACKAGE_PIN A13   IOSTANDARD LVCMOS33} [get_ports uart_tx_o]
 

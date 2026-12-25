@@ -22,9 +22,12 @@ add_files -fileset constrs_1 "$script_dir/$xdc"
 set_property top $top [current_fileset]
 
 # ---- Clock wizard: 200 MHz -> 50 MHz (MMCM) ------------------------------
+# Vivado 2025.2 clk_wiz: input freq is CONFIG.PRIM_IN_FREQ (MHz,
+# USE_FREQ_SYNTH=true). CONFIG.MMCM_CLKIN1_PERIOD is DISABLED and silently
+# ignored (IP_Flow 19-3374) -- do not use it.
 create_ip -name clk_wiz -vendor xilinx.com -library ip -module_name mmcm_50mhz
 set_property -dict [list \
-    CONFIG.MMCM_CLKIN1_PERIOD      {5.0} \
+    CONFIG.PRIM_IN_FREQ               {200.0} \
     CONFIG.CLKOUT1_REQUESTED_OUT_FREQ {50} \
     CONFIG.PRIMITIVE               {MMCM} \
     CONFIG.USE_RESET               {false} \

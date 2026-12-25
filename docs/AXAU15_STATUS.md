@@ -4,9 +4,9 @@ Board: Alinx AXAU15 — XCAU15P-2FFVB676I (UltraScale+, `xcau15p-ffvb676-2-i`).
 Manual: `deps/AXAU15_User_Manual_V1.0.pdf` (44 pp., V1.0). Pin tables are
 authoritative; prose is machine-translated and sloppy.
 
-## Done
+## Done — first test PASSES on silicon (2026-12-24)
 
-- First test design in `fpga/axau15/` (committed `4249b4d`):
+- First test design in `fpga/axau15/` (committed `4249b4d`, fixes in `HEAD`):
   - `top_axau15_test.sv` — 200 MHz differential SYS_CLK (T24/U24, BANK65
     MRCC, LVDS) -> clk_wiz (MMCM) -> 50 MHz. LED1 (W21, BANK65, 1.8 V) blinks
     1 Hz, held by KEY2 (AA23). LED2 (AC16, BANK64, 1.8 V) follows KEY1 (N26).
@@ -18,29 +18,36 @@ authoritative; prose is machine-translated and sloppy.
 - Build verified: WNS +18.2 ns, 0 errors. Bitstream:
   `fpga/build/axau15_test/axau15_test.runs/impl_1/top_axau15_test.bit`
   (build dir is git-ignored; rebuild ~15 min if needed).
-- JTAG-programmed successfully; **LED1 blinking confirmed on silicon** by user.
+- **On-silicon verification:** JTAG program OK; LED1 blinking; UART echo
+  PASS 4/4 (`AXAU15-PING-1234` round-trip); banner `AXAU15 test OK\r\n`
+  received (one `\r` byte glitched to `r` once — marginal, echo is clean).
+- UART pins A12/A13 from manual §3.5 confirmed CORRECT.
 
-## Pending: UART verification
+## Root cause of the earlier UART failures (fixed)
 
-`python3 fpga/axau15/verify_uart.py /dev/ttyUSB1` (expect `ECHO: PASS`).
-The banner is sent once at configuration, so reprogram first if it was missed:
-
-```bash
-openFPGALoader -c digilent_hs3 fpga/build/axau15_test/axau15_test.runs/impl_1/top_axau15_test.bit
-python3 fpga/axau15/verify_uart.py /dev/ttyUSB1
-```
+Vivado 2025.2 clk_wiz: the input frequency is `CONFIG.PRIM_IN_FREQ` (MHz,
+with `USE_FREQ_SYNTH=true`). `CONFIG.MMCM_CLKIN1_PERIOD` is a DISABLED
+parameter — setting it is silently ignored (warning IP_Flow 19-3374 buried
+in the log). Result: clk_wiz assumed 100 MHz input, realized 100 MHz output
+instead of 50 MHz, so the "115200" baud was actually 230400 — host saw
+garbage/0x00. Fix: `CONFIG.PRIM_IN_FREQ {200.0}` in both build scripts.
+Always grep build logs for `IP_Flow 19-3374` / "has been ignored".
 
 ## Gotchas (hit and fixed)
 
 - Part string is `xcau15p-ffvb676-2-i` (package before speed grade).
-- Vivado 2025.2 clk_wiz param is `CONFIG.MMCM_CLKIN1_PERIOD` (not
-  `CLKIN1_PERIOD`); with `USE_RESET=false` the instance has no `reset` port.
+- Vivado 2025.2 clk_wiz: use `CONFIG.PRIM_IN_FREQ` (see above); with
+  `USE_RESET=false` the instance has no `reset` port.
 - `openFPGALoader -c digilent` maps to PID 6010 (FT2232H) and fails;
   the Digilent USB cable here is 0403:**6014** -> use `-c digilent_hs3`.
-  JTAG = `/dev/bus/usb/003/005`, UART (CP2102N) = `/dev/ttyUSB1`.
-- `leo` was added to `dialout` (`usermod -aG dialout leo`); the pre-restart
-  agent server inherited stale groups, hence the restart.
+  JTAG = Digilent USB cable, UART (CP2102N) = `/dev/ttyUSB1`.
+- TCL: `#` is only a comment at line start — no trailing comments after
+  commands in XDC files.
+- `leo` is in `dialout` (after reboot) for `/dev/ttyUSB1` access.
 - Vivado 2025.2: `/home/leo/prj/2025.2/Vivado/bin/vivado`.
+- Diagnostic designs kept in `fpga/axau15/` (`top_axau15_diag.sv`,
+  `axau15_diag.xdc`, `build_axau15_diag.tcl`, `diag_uart.py`) — TX streams
+  0x55, LED2 shows tick16 heartbeat (KEY1 pressed = RX pin mirror).
 
 ## Next: MIG UltraScale+ DDR4
 
