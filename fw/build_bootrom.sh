@@ -19,6 +19,12 @@ fi
 if [ "${GENERIC_SOC_DEBUG_TRAP:-0}" = "1" ]; then
     EXTRA_DEFS="$EXTRA_DEFS -DGENERIC_SOC_DEBUG_TRAP"
 fi
+# FLASH_LAYOUT=axau15: 32 MiB flash, 5.35 MiB bitstream -> kernel @0x600000,
+# header @0xC00000 (Nexys4 defaults: kernel @0x400000, header @0xA00000).
+if [ "${FLASH_LAYOUT:-}" = "axau15" ]; then
+    EXTRA_DEFS="$EXTRA_DEFS -DFLASH_KERNEL_ADDR=0x600000 \
+-DFLASH_INITRD_ADDR=0xA00000 -DFLASH_HDR_ADDR=0xC00000"
+fi
 if command -v dtc >/dev/null; then
     dtc -I dts -O dtb -o "$FW/n4ddr.dtb" "$DTS"
 fi

@@ -3,57 +3,80 @@
 Board: Alinx AXAU15 — XCAU15P-2FFVB676I (UltraScale+, `xcau15p-ffvb676-2-i`).
 Manual: `deps/AXAU15_User_Manual_V1.0.pdf` (44 pp., V1.0). Pin tables are
 authoritative; prose is machine-translated and sloppy.
+Tools: Vivado 2025.2 at `/home/leo/prj/2025.2/Vivado/bin/vivado`;
+JTAG = Digilent USB cable 0403:**6014** → `openFPGALoader -c digilent_hs3`
+(NOT `-c digilent`, which maps to PID 6010 and fails); UART (CP2102N) =
+`/dev/ttyUSB1`, 115200 8N1. `leo` is in `dialout`.
 
-## Done — first test PASSES on silicon (2026-12-24)
+## Status: CVA6 SoC boots from QSPI flash, Linux reaches a shell (2026-12-25)
 
-- First test design in `fpga/axau15/` (committed `4249b4d`, fixes in `HEAD`):
-  - `top_axau15_test.sv` — 200 MHz differential SYS_CLK (T24/U24, BANK65
-    MRCC, LVDS) -> clk_wiz (MMCM) -> 50 MHz. LED1 (W21, BANK65, 1.8 V) blinks
-    1 Hz, held by KEY2 (AA23). LED2 (AC16, BANK64, 1.8 V) follows KEY1 (N26).
-    UART echo 115200 8N1 on CP2102GM (RX A12 / TX A13, BANK86, 3.3 V),
-    16x oversampling. Sends banner `AXAU15 test OK\r\n` once at reset release.
-  - `axau15_test.xdc` — extracted from manual §2.3/§3.5/§3.10/§3.11.
-  - `build_axau15_test.tcl` — project-based, no IP except clk_wiz.
-  - `verify_uart.py` — stdlib-only (termios) banner + echo check.
-- Build verified: WNS +18.2 ns, 0 errors. Bitstream:
-  `fpga/build/axau15_test/axau15_test.runs/impl_1/top_axau15_test.bit`
-  (build dir is git-ignored; rebuild ~15 min if needed).
-- **On-silicon verification:** JTAG program OK; LED1 blinking; UART echo
-  PASS 4/4 (`AXAU15-PING-1234` round-trip); banner `AXAU15 test OK\r\n`
-  received (one `\r` byte glitched to `r` once — marginal, echo is clean).
-- UART pins A12/A13 from manual §3.5 confirmed CORRECT.
+Timestamped UART capture from a JTAG reset (flash content untouched):
+boot ROM banner → `ddr: ok 32K verified` → kernel load from QSPI →
+Linux 6.12.47 → BusyBox `~ #` prompt at ~163 s. The long silences are slow
+initcalls, not hangs: ~30 s after the PLIC print, ~90 s of silent
+`do_initcalls` after `clk: Disabling unused clocks` (DTB has no clock
+providers; nothing is wrong there). Full log pattern in
+`fpga/axau15/listen_ts.py` output.
 
-## Root cause of the earlier UART failures (fixed)
+## Done and verified on silicon
 
-Vivado 2025.2 clk_wiz: the input frequency is `CONFIG.PRIM_IN_FREQ` (MHz,
-with `USE_FREQ_SYNTH=true`). `CONFIG.MMCM_CLKIN1_PERIOD` is a DISABLED
-parameter — setting it is silently ignored (warning IP_Flow 19-3374 buried
-in the log). Result: clk_wiz assumed 100 MHz input, realized 100 MHz output
-instead of 50 MHz, so the "115200" baud was actually 230400 — host saw
-garbage/0x00. Fix: `CONFIG.PRIM_IN_FREQ {200.0}` in both build scripts.
-Always grep build logs for `IP_Flow 19-3374` / "has been ignored".
+- **Board test** (`fpga/axau15/top_axau15_test.sv`, `axau15_test.xdc`):
+  200 MHz differential SYS_CLK (T24/U24, BANK65 MRCC) → clk_wiz → 50 MHz;
+  LED1 blink, UART echo PASS. Root cause of the first UART failures:
+  Vivado 2025.2 clk_wiz needs `CONFIG.PRIM_IN_FREQ` (MHz);
+  `CONFIG.MMCM_CLKIN1_PERIOD` is DISABLED and silently ignored
+  (warning IP_Flow 19-3374).
+- **DDR4 MIG test** (`top_axau15_migtest.sv`): calibration completes,
+  AXI write/read-back 2 KiB → `MIG PASS ERR 0000`. `mig_ultra` is removed
+  in Vivado 2025.2 — use `xilinx.com:ip:ddr4:2.2`, part
+  `MT40A512M16LY-075` (board part -062EIT not in catalog; same 512M×16 LY
+  family, 1200 MT/s), DataWidth 16, AxiDataWidth 128, InputClockPeriod
+  4998 (ps; IP divides internally → ui_clk 300 MHz), System_Clock
+  `No Buffer`. DDR XDC: `adr[16:14]` → RAS_B H21 / CAS_B H22 / WE_B K26,
+  `adr[13:0]` → A0–A13; PACKAGE_PIN only — IP auto-applies
+  SSTL12_DCI/POD12_DCI/DIFF_POD12_DCI for BANK66.
+- **SoC port** (`top_axau15.sv`, `axau15.xdc`, `build_axau15.tcl`):
+  clk_sys 30 MHz (same as Nexys4, DTB clocks unchanged), WNS +0.203 ns,
+  TNS 0. QSPI user access goes through STARTUPE3 (DO/DI/DTS/FCSBO/
+  USRCCLKO) — UltraScale+ config pins take no PACKAGE_PIN. XDC:
+  CONFIG_MODE SPIx4, SPI_BUSWIDTH 4, CONFIG_VOLTAGE 1.8, CFGBVS GND.
+- **Flash layout (32 MiB MT25QU256)**: bitstream @0x000000,
+  kernel @0x600000, initrd @0xA00000 (unused), "N4DR" header @0xC00000.
+  `fw/bootrom.S` offsets parameterized; `fw/build_bootrom.sh`
+  `FLASH_LAYOUT=axau15`. `make_axau15_flash.py` → `axau15_flash.bin`;
+  `gen_axau15_mcs.tcl` → `generic_soc_axau15.mcs` (Vivado 2025.2
+  `write_cfgmem` has no `-part` option; part is chosen at program time).
+  `prog_axau15_flash.tcl` uses `mt25qu256-spi-x1_x2_x4` (not
+  `mt25qu02g-…` — different JEDEC-ID expectation), `PROGRAM.FILES`, and
+  JTAG `PARAM.FREQUENCY 3000000`. **Note:** `program_hw_cfgmem` failed
+  with Labtools 27-3347 in batch mode on this board; the flash was
+  programmed by hand in the Vivado GUI instead. The script is kept for
+  reference; root cause (bridge vs. part ID) is unresolved but the GUI
+  path works.
+- **Flash ID probe** (`top_axau15_flashid.sv`): STARTUPE3 RDID reader
+  with raw DI-lane sampling, for diagnosing the 27-3347 failure. Its
+  `FF FF FF` result was a probe bug, not a hardware problem — the SoC
+  demonstrably reads the flash (kernel loads from it). Kept as a
+  diagnostic; do not trust its ID reading.
 
-## Gotchas (hit and fixed)
+## Known / later work
+
+- Nexys4 build NOT re-verified after the QSPI split refactor
+  (`rtl/qspi_axi.sv`, `rtl/core.sv`, `rtl/generic_soc.sv`,
+  `fpga/top_n4ddr.sv`, `fpga/nexys4ddr.xdc`).
+- RGMII Ethernet (JL2121 PHY, BANK64): SoC has an RMII MAC only — tied
+  off for now.
+- microSD (BANK65): pins mapped in `axau15.xdc`, no DTB node yet.
+- Boot is slow (~163 s to shell). Optional: raise clk_sys above 30 MHz.
+- QSPI flash readback verification not done.
+
+## Gotchas
 
 - Part string is `xcau15p-ffvb676-2-i` (package before speed grade).
-- Vivado 2025.2 clk_wiz: use `CONFIG.PRIM_IN_FREQ` (see above); with
-  `USE_RESET=false` the instance has no `reset` port.
-- `openFPGALoader -c digilent` maps to PID 6010 (FT2232H) and fails;
-  the Digilent USB cable here is 0403:**6014** -> use `-c digilent_hs3`.
-  JTAG = Digilent USB cable, UART (CP2102N) = `/dev/ttyUSB1`.
 - TCL: `#` is only a comment at line start — no trailing comments after
   commands in XDC files.
-- `leo` is in `dialout` (after reboot) for `/dev/ttyUSB1` access.
-- Vivado 2025.2: `/home/leo/prj/2025.2/Vivado/bin/vivado`.
-- Diagnostic designs kept in `fpga/axau15/` (`top_axau15_diag.sv`,
-  `axau15_diag.xdc`, `build_axau15_diag.tcl`, `diag_uart.py`) — TX streams
-  0x55, LED2 shows tick16 heartbeat (KEY1 pressed = RX pin mirror).
-
-## Next: MIG UltraScale+ DDR4
-
-- `mig_7series` (DDR2) -> `mig_ultra`; DDR4 MT40A512M16LY-062EIT, single
-  16-bit device, BANK66, pins in manual §2.4 Table 2.4.2. Start at
-  800-1066 MHz (manual's 2400 MT/s claim exceeds the -062 grade).
-- Expect 64-bit AXI from a 16-bit device (not the current 128-bit), so the
-  `axi_dwc` 32->128 config likely becomes 32->64. SoC RTL should carry over.
-- Then re-derive the clock/baud consistency chain for a 200 MHz source.
+- `CONFIGRATE 50` in the XDC warns (valid enum is 51.0 etc.) but is
+  non-fatal; the design boots.
+- Reset is gated by KEY1 (`rst_sys_n = rst_ff[0] & key1_i`, N26,
+  active-low, pulled up). Heartbeat/calibration LEDs run regardless of
+  reset, so "LEDs alive but no UART" means check KEY1 first.

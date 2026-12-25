@@ -24,6 +24,20 @@
  *                           t0-t6, a0, a1)
  */
 
+/* Flash layout (override via -D for other boards; defaults = Nexys4 DDR).
+ * AXAU15 (32 MiB flash, 5.35 MiB bitstream) uses:
+ *   -DFLASH_KERNEL_ADDR=0x600000 -DFLASH_INITRD_ADDR=0xA00000 \
+ *   -DFLASH_HDR_ADDR=0xC00000                                    */
+#ifndef FLASH_HDR_ADDR
+#define FLASH_HDR_ADDR    0xA00000
+#endif
+#ifndef FLASH_KERNEL_ADDR
+#define FLASH_KERNEL_ADDR 0x400000
+#endif
+#ifndef FLASH_INITRD_ADDR
+#define FLASH_INITRD_ADDR 0x800000
+#endif
+
     .section .text.init
     .globl _start
 _start:
@@ -184,7 +198,7 @@ qr_wait:
 /* load kernel + initramfs from flash, copy DTB, trampoline to S-mode */
 load_kernel:
     li      a0, 0x20001000          /* scratch in OC SRAM */
-    li      a1, 0xA00000
+    li      a1, FLASH_HDR_ADDR
     li      a2, 16
     jal     qspi_read
     li      t0, 0x20001000
@@ -209,7 +223,7 @@ load_kernel:
      * without the Image header load at 0x80000000. */
     li      s3, 0x80000000
     li      a0, 0x20001000          /* scratch: first 64 bytes of the Image */
-    li      a1, 0x400000
+    li      a1, FLASH_KERNEL_ADDR
     li      a2, 64
     jal     qspi_read
     li      t0, 0x20001000
@@ -225,7 +239,7 @@ load_kernel:
     /* kernel -> RAM base + text_offset */
 #ifndef GENERIC_SOC_SIM_QUAD
     mv      a0, s3
-    li      a1, 0x400000
+    li      a1, FLASH_KERNEL_ADDR
     mv      a2, s1
     jal     qspi_read
 #endif
@@ -233,7 +247,7 @@ load_kernel:
      * transfer would still deliver one garbage word) */
     beqz    s2, no_initrd
     li      a0, 0x84000000
-    li      a1, 0x800000
+    li      a1, FLASH_INITRD_ADDR
     mv      a2, s2
     jal     qspi_read
 no_initrd:
