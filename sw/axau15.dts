@@ -1,0 +1,77 @@
+// Device tree for the generic-soc on the Alinx AXAU15
+// (XCAU15P-2FFVB676I). CVA6 RV64IMAC (soft-float), 128 MB DDR4 window,
+// 16550-style UART, minimal PLIC. Timer via SBI (no CLINT node:
+// the vendored CLINT register layout is non-standard and unneeded on 1 hart).
+// No Ethernet (RMII MAC not ported to RGMII yet) and no microSD yet.
+
+/dts-v1/;
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+	compatible = "alinx,axau15";
+	model = "generic-soc CVA6 on Alinx AXAU15";
+
+	chosen {
+		stdout-path = &uart0;
+		bootargs = "no4lvl earlycon=uart8250,mmio,0x10000000 console=ttyS0,115200 rdinit=/init";
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x8000000>; /* 128 MB */
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <30000000>;
+
+		cpu0: cpu@0 {
+			compatible = "riscv";
+			device_type = "cpu";
+			reg = <0>;
+			status = "okay";
+			riscv,isa = "rv64imac";
+			mmu-type = "riscv,sv39";
+
+			cpu0_intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				compatible = "riscv,cpu-intc";
+			};
+		};
+	};
+
+	soc {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		compatible = "simple-bus";
+		ranges;
+
+		uart0: serial@10000000 {
+			compatible = "ns16550a";
+			reg = <0x0 0x10000000 0x0 0x100>;
+			reg-io-width = <1>;
+			reg-shift = <0>;
+			clock-frequency = <30000000>; /* sys clock: bit period = 16 x divisor sys ticks */
+			current-speed = <115200>;
+			interrupt-parent = <&plic0>;
+			interrupts = <1 0>;
+			status = "okay";
+		};
+
+
+
+		plic0: interrupt-controller@c000000 {
+			compatible = "riscv,plic0";
+			reg = <0x0 0x0c000000 0x0 0x400000>;
+			#address-cells = <0>;
+			#interrupt-cells = <2>;
+			interrupt-controller;
+			riscv,ndev = <3>;
+			interrupts-extended = <&cpu0_intc 11>, <&cpu0_intc 9>;
+			status = "okay";
+		};
+	};
+};

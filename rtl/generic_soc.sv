@@ -65,7 +65,9 @@ module generic_soc
     output logic        qspi_cs_o,
     output logic        qspi_sclk_o,
     output logic        qspi_busy_o,  // CCLK three-state control (STARTUPE2)
-    inout  wire  [3:0]  qspi_dq_io,
+    output logic [3:0]  qspi_dq_o,
+    output logic [3:0]  qspi_dq_oe,
+    input  logic [3:0]  qspi_dq_i,
     // Ethernet (RMII, LAN8720A PHY on the Nexys4 DDR)
     input  logic        eth_ref_clk_i,   // clean 50 MHz reference (MMCM)
     output logic        eth_refclk_o,    // forwarded to the PHY
@@ -144,7 +146,9 @@ module generic_soc
         .qspi_cs_o    (qspi_cs_o),
         .qspi_sclk_o  (qspi_sclk_o),
         .qspi_busy_o  (qspi_busy_o),
-        .qspi_dq_io   (qspi_dq_io),
+        .qspi_dq_o    (qspi_dq_o),
+        .qspi_dq_oe   (qspi_dq_oe),
+        .qspi_dq_i    (qspi_dq_i),
         .eth_ref_clk_i(eth_ref_clk_i),
         .eth_refclk_o (eth_refclk_o),
         .eth_txd_o    (eth_txd_o),

@@ -25,9 +25,9 @@ module top_n4ddr
     // microSD bit-bang bank (6 pins on the microSD socket)
     inout  wire [5:0]   sd_gpio_io,
 
-    // QSPI config flash (user access after configuration)
-    output logic        qspi_cs_o,        // to FCS_B pin (idle high)
-    inout  wire [3:0]  qspi_dq_io,       // DQ[3:0] on the shared config pins
+    // QSPI config flash (user access after configuration) via OBUF/IOBUF
+    // primitives on the shared config pins (see QSPI user path below).
+    inout  wire [3:0]  qspi_dq_io,       // DQ[3:0] pad wires for the IOBUFs
 
     // Ethernet (RMII, LAN8720A PHY)
     output wire        eth_refclk,       // 50 MHz to the PHY
@@ -149,6 +149,8 @@ module top_n4ddr
     logic [63:0]   mtime;
     logic          qspi_sclk;     // from the SoC, into STARTUPE2 (CCLK)
     logic          qspi_busy;     // three-state CCLK when the engine idles
+    logic          qspi_cs_w;     // SoC CS -> OBUF below
+    logic [3:0]    qspi_dq_o, qspi_dq_oe, qspi_dq_i;  // SoC DQ split signals
     logic          dbg_shim_aw_s, dbg_shim_aw_m, dbg_shim_b_m, dbg_p0_aw;
 
     generic_soc u_soc (
@@ -179,10 +181,12 @@ module top_n4ddr
         .uart_irq_o   (uart_irq),
         .gpio_io      (gpio_io),
         .sd_gpio_io   (sd_gpio_io),
-        .qspi_cs_o    (qspi_cs_o),
+        .qspi_cs_o    (qspi_cs_w),
         .qspi_sclk_o  (qspi_sclk),
         .qspi_busy_o  (qspi_busy),
-        .qspi_dq_io   (qspi_dq_io),
+        .qspi_dq_o    (qspi_dq_o),
+        .qspi_dq_oe   (qspi_dq_oe),
+        .qspi_dq_i    (qspi_dq_i),
         .eth_ref_clk_i (eth_refclk_g),
         .eth_refclk_o  (),
         .eth_txd_o     (eth_txd),
@@ -210,9 +214,25 @@ module top_n4ddr
 
     // ------------------------------------------------------------------
     // QSPI flash user path: SCK through STARTUPE2 (the CCLK pin is
-    // dedicated and cannot be driven as user IO); the DQ pins are shared
-    // config pins driven tri-state directly by the SoC (IOBUF inferred).
+    // dedicated and cannot be driven as user IO); CS/DQ through explicit
+    // OBUF/IOBUF primitives on the shared config pins.
     // ------------------------------------------------------------------
+    wire qspi_cs_unused;
+    OBUF #(.IOSTANDARD("LVCMOS33")) u_qspi_cs_obuf (
+        .I (qspi_cs_w), .O (qspi_cs_unused)
+    );
+    genvar gi;
+    generate
+        for (gi = 0; gi < 4; gi++) begin : g_qspi_dq
+            IOBUF #(.IOSTANDARD("LVCMOS33")) u_qspi_dq (
+                .I  (qspi_dq_o[gi]),
+                .O  (qspi_dq_i[gi]),
+                .T  (~qspi_dq_oe[gi]),
+                .IO (qspi_dq_io[gi])
+            );
+        end
+    endgenerate
+
     STARTUPE2 i_startupe2 (
         .USRCCLKO  (qspi_sclk),   // user CCLK
         // release CCLK while no user QSPI transfer runs: an idle design

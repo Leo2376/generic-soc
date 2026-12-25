@@ -122,14 +122,17 @@ create_generated_clock -name fslow_r3 -divide_by 8 \
 # QSPI config flash (user access after configuration; CCLK goes through the
 # STARTUPE2 and has no user constraint). Pins per the Digilent master XDC.
 # ---------------------------------------------------------------------------
-set_property -dict {PACKAGE_PIN L13  IOSTANDARD LVCMOS33} [get_ports qspi_cs_o]
-set_property -dict {PACKAGE_PIN K17  IOSTANDARD LVCMOS33} [get_ports {qspi_dq_io[0]}]
-set_property -dict {PACKAGE_PIN K18  IOSTANDARD LVCMOS33} [get_ports {qspi_dq_io[1]}]
-set_property -dict {PACKAGE_PIN L14  IOSTANDARD LVCMOS33} [get_ports {qspi_dq_io[2]}]
-set_property -dict {PACKAGE_PIN M14  IOSTANDARD LVCMOS33} [get_ports {qspi_dq_io[3]}]
+# Pins are constrained on the OBUF/IOBUF cells (PACKAGE_PIN on the
+# top-level port is rejected for config pins on UltraScale+; the
+# IOSTANDARD is a parameter of the primitives in top_n4ddr.sv).
+set_property PACKAGE_PIN L13 [get_cells u_qspi_cs_obuf]
+set_property PACKAGE_PIN K17 [get_cells {g_qspi_dq[0].u_qspi_dq}]
+set_property PACKAGE_PIN K18 [get_cells {g_qspi_dq[1].u_qspi_dq}]
+set_property PACKAGE_PIN L14 [get_cells {g_qspi_dq[2].u_qspi_dq}]
+set_property PACKAGE_PIN M14 [get_cells {g_qspi_dq[3].u_qspi_dq}]
 # weak pull-ups on the flash lines keep them idle before the controller drives
-set_property PULLUP true [get_ports qspi_cs_o]
-set_property PULLUP true [get_ports {qspi_dq_io[*]}]
+set_property PULLUP true [get_cells u_qspi_cs_obuf]
+set_property PULLUP true [get_cells {g_qspi_dq[*].u_qspi_dq}]
 
 # ---------------------------------------------------------------------------
 # Ethernet: SMSC LAN8720A, RMII 2-bit @ 50 MHz. The 50 MHz reference is

@@ -47,11 +47,14 @@ module qspi_axi #(
     input  logic                       rready_i,
     output logic                       rvalid_o,
 
-    // flash pins
+    // flash pins (I/O split for explicit IOBUF primitives in the tops;
+    // UltraScale+ config pins take PACKAGE_PIN on the cell, not on a port)
     output logic                       qspi_cs_o,     // to FCS_B pin (active low); idle high
     output logic                       qspi_sclk_o,   // to STARTUPE2 USRCCLKO
     output logic                       qspi_busy_o,   // high while a sequence runs
-    inout  wire  [3:0]                 qspi_dq_io,    // DQ[3:0] package pins
+    output logic [3:0]                 qspi_dq_o,     // DQ[3:0] output data
+    output logic [3:0]                 qspi_dq_oe,    // DQ[3:0] output enable
+    input  logic [3:0]                 qspi_dq_i,     // DQ[3:0] input data
     output logic                       irq_o          // sequence done (pulse)
 );
     localparam logic [7:0] CMD_READ      = 8'h03;
@@ -127,11 +130,9 @@ module qspi_axi #(
     logic [3:0] dq_oe_q;
     logic [3:0] dq_out_q;
     logic [3:0] dq_in;
-    assign qspi_dq_io[0] = dq_oe_q[0] ? dq_out_q[0] : 1'bz;
-    assign qspi_dq_io[1] = dq_oe_q[1] ? dq_out_q[1] : 1'bz;
-    assign qspi_dq_io[2] = dq_oe_q[2] ? dq_out_q[2] : 1'bz;
-    assign qspi_dq_io[3] = dq_oe_q[3] ? dq_out_q[3] : 1'bz;
-    assign dq_in = qspi_dq_io;
+    assign qspi_dq_o  = dq_out_q;
+    assign qspi_dq_oe = dq_oe_q;
+    assign dq_in      = qspi_dq_i;
 
     // state update: advance on SCK rising edges
     always_ff @(posedge clk_i or negedge rst_ni) begin
