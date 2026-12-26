@@ -503,4 +503,3 @@
 /home/leo/prj/github/generic-soc/rtl/uart_axi.sv
 /home/leo/prj/github/generic-soc/rtl/sim/sim_prims.sv
 /home/leo/prj/github/generic-soc/rtl/sim/sim_flash.sv
-tb/sd_card_model2.sv

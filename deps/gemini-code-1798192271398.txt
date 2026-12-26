@@ -1,0 +1,90 @@
+# ==============================================================================
+# ALINX AXAU15 (ACAU15 Core Board) - XCAU15P-2FFVB676I
+# Extracted from AXAU15_User_Manual_V1.0.pdf (Tables 2.3.1 & 2.4.2)
+# Memory: Micron MT40A512M16LY-062EIT (8 Gbit, 512M x 16, DDR4-2400) - Bank 66
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 200 MHz Differential System Clock (Bank 65 - DDR4 Control Clock)
+# ------------------------------------------------------------------------------
+set_property PACKAGE_PIN T24 [get_ports {SYS_CLK_P}]
+set_property PACKAGE_PIN U24 [get_ports {SYS_CLK_N}]
+set_property IOSTANDARD DIFF_SSTL12 [get_ports {SYS_CLK_P SYS_CLK_N}]
+create_clock -period 5.000 -name sys_clk_p [get_ports {SYS_CLK_P}]
+
+# ------------------------------------------------------------------------------
+# DDR4 Address Bus (A0 - A13)
+# Note: A14=WE_B (K26), A15=CAS_B (H22), A16=RAS_B (H21)
+# ------------------------------------------------------------------------------
+set_property PACKAGE_PIN G25 [get_ports {PL_DDR4_A0}]
+set_property PACKAGE_PIN M26 [get_ports {PL_DDR4_A1}]
+set_property PACKAGE_PIN L25 [get_ports {PL_DDR4_A2}]
+set_property PACKAGE_PIN E26 [get_ports {PL_DDR4_A3}]
+set_property PACKAGE_PIN M25 [get_ports {PL_DDR4_A4}]
+set_property PACKAGE_PIN F22 [get_ports {PL_DDR4_A5}]
+set_property PACKAGE_PIN H26 [get_ports {PL_DDR4_A6}]
+set_property PACKAGE_PIN F24 [get_ports {PL_DDR4_A7}]
+set_property PACKAGE_PIN G26 [get_ports {PL_DDR4_A8}]
+set_property PACKAGE_PIN J23 [get_ports {PL_DDR4_A9}]
+set_property PACKAGE_PIN J25 [get_ports {PL_DDR4_A10}]
+set_property PACKAGE_PIN J24 [get_ports {PL_DDR4_A11}]
+set_property PACKAGE_PIN F25 [get_ports {PL_DDR4_A12}]
+set_property PACKAGE_PIN H24 [get_ports {PL_DDR4_A13}]
+
+# ------------------------------------------------------------------------------
+# DDR4 Bank Address & Bank Group
+# ------------------------------------------------------------------------------
+set_property PACKAGE_PIN J26 [get_ports {PL_DDR4_BA0}]
+set_property PACKAGE_PIN G22 [get_ports {PL_DDR4_BA1}]
+set_property PACKAGE_PIN L22 [get_ports {PL_DDR4_BG0}]
+
+# ------------------------------------------------------------------------------
+# DDR4 Command, Control & Clock Signals
+# ------------------------------------------------------------------------------
+set_property PACKAGE_PIN K25 [get_ports {PL_DDR4_ACT_B}]
+set_property PACKAGE_PIN H22 [get_ports {PL_DDR4_CAS_B}] ;# Shared with A15
+set_property PACKAGE_PIN H21 [get_ports {PL_DDR4_RAS_B}] ;# Shared with A16
+set_property PACKAGE_PIN K26 [get_ports {PL_DDR4_WE_B}]  ;# Shared with A14
+set_property PACKAGE_PIN L23 [get_ports {PL_DDR4_CKE}]
+set_property PACKAGE_PIN H23 [get_ports {PL_DDR4_CS_B}]
+set_property PACKAGE_PIN M24 [get_ports {PL_DDR4_ODT}]   ;# Listed as "PL_DDR4_OTD" in manual
+set_property PACKAGE_PIN L24 [get_ports {PL_DDR4_PAR}]
+set_property PACKAGE_PIN G24 [get_ports {PL_DDR4_RST}]
+
+set_property PACKAGE_PIN K22 [get_ports {PL_DDR4_CLK_P}]
+set_property PACKAGE_PIN K23 [get_ports {PL_DDR4_CLK_N}]
+
+# ------------------------------------------------------------------------------
+# DDR4 Data Mask (DM)
+# ------------------------------------------------------------------------------
+set_property PACKAGE_PIN E25 [get_ports {PL_DDR4_DM0}]
+set_property PACKAGE_PIN L18 [get_ports {PL_DDR4_DM1}]
+
+# ------------------------------------------------------------------------------
+# DDR4 Data Bus (DQ0 - DQ15)
+# ------------------------------------------------------------------------------
+set_property PACKAGE_PIN F23 [get_ports {PL_DDR4_DQ0}]
+set_property PACKAGE_PIN D25 [get_ports {PL_DDR4_DQ1}]
+set_property PACKAGE_PIN E23 [get_ports {PL_DDR4_DQ2}]
+set_property PACKAGE_PIN B26 [get_ports {PL_DDR4_DQ3}]
+set_property PACKAGE_PIN D24 [get_ports {PL_DDR4_DQ4}]
+set_property PACKAGE_PIN D26 [get_ports {PL_DDR4_DQ5}]
+set_property PACKAGE_PIN B25 [get_ports {PL_DDR4_DQ6}]
+set_property PACKAGE_PIN C26 [get_ports {PL_DDR4_DQ7}]
+
+set_property PACKAGE_PIN M20 [get_ports {PL_DDR4_DQ8}]
+set_property PACKAGE_PIN J20 [get_ports {PL_DDR4_DQ9}]
+set_property PACKAGE_PIN J19 [get_ports {PL_DDR4_DQ10}]
+set_property PACKAGE_PIN M21 [get_ports {PL_DDR4_DQ11}]
+set_property PACKAGE_PIN L20 [get_ports {PL_DDR4_DQ12}]
+set_property PACKAGE_PIN J21 [get_ports {PL_DDR4_DQ13}]
+set_property PACKAGE_PIN K20 [get_ports {PL_DDR4_DQ14}]
+set_property PACKAGE_PIN K21 [get_ports {PL_DDR4_DQ15}]
+
+# ------------------------------------------------------------------------------
+# DDR4 Data Strobes (DQS0 - DQS1)
+# ------------------------------------------------------------------------------
+set_property PACKAGE_PIN D23 [get_ports {PL_DDR4_DQS0_P}]
+set_property PACKAGE_PIN C24 [get_ports {PL_DDR4_DQS0_N}]
+set_property PACKAGE_PIN M19 [get_ports {PL_DDR4_DQS1_P}]
+set_property PACKAGE_PIN L19 [get_ports {PL_DDR4_DQS1_N}]
