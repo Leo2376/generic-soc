@@ -8,7 +8,13 @@
 // build_fpga_config() below, mirroring deps/cva6-safe/fpga/src/dcls_soc.sv.
 module top_dcls_fit (
     input logic clk_i,
-    input logic rst_ni
+    input logic rst_ni,
+    // Outputs so synthesis keeps the design (a top with no outputs is
+    // pruned to empty): DCLS/ECC error flags and AXI master activity.
+    output logic dcls_error_o,
+    output logic ecc_error_o,
+    output logic axi_aw_valid_o,
+    output logic [7:0] axi_aw_addr_o
 );
 
   // CVA6 Xilinx configuration (adapted from dcls_soc.sv build_fpga_config)
@@ -56,21 +62,28 @@ module top_dcls_fit (
       .AXI_USER_WIDTH (AXI_USER_WIDTH)
   ) ext_slave_bus[1:0]();
 
-  // AXI slave stubs: accept everything, never respond.
+  // AXI slave stubs: toggling signals (not constants!) so synthesis
+  // cannot constant-propagate the cache fill paths away. This measures
+  // the real block area; constant stubs pruned the cache RAMs to 0 BRAM.
+  logic [15:0] stub_cnt;
+  always_ff @(posedge clk_i) stub_cnt <= stub_cnt + 1'b1;
   genvar gi;
   generate for (gi = 0; gi < 2; gi++) begin : axi_stub
-    assign ext_slave_bus[gi].aw_ready = 1'b1;
-    assign ext_slave_bus[gi].w_ready = 1'b1;
-    assign ext_slave_bus[gi].b_valid = 1'b0;
-    assign ext_slave_bus[gi].b_id = '0;
-    assign ext_slave_bus[gi].b_resp = '0;
-    assign ext_slave_bus[gi].ar_ready = 1'b1;
-    assign ext_slave_bus[gi].r_valid = 1'b0;
-    assign ext_slave_bus[gi].r_id = '0;
-    assign ext_slave_bus[gi].r_data = '0;
-    assign ext_slave_bus[gi].r_resp = '0;
-    assign ext_slave_bus[gi].r_last = 1'b0;
+    assign ext_slave_bus[gi].aw_ready = stub_cnt[gi];
+    assign ext_slave_bus[gi].w_ready = stub_cnt[gi + 1];
+    assign ext_slave_bus[gi].b_valid = stub_cnt[gi + 2];
+    assign ext_slave_bus[gi].b_id = stub_cnt[7:4];
+    assign ext_slave_bus[gi].b_resp = stub_cnt[9:8];
+    assign ext_slave_bus[gi].ar_ready = stub_cnt[gi + 3];
+    assign ext_slave_bus[gi].r_valid = stub_cnt[gi + 4];
+    assign ext_slave_bus[gi].r_id = stub_cnt[11:8];
+    assign ext_slave_bus[gi].r_data = {stub_cnt, stub_cnt, stub_cnt, stub_cnt};
+    assign ext_slave_bus[gi].r_resp = stub_cnt[13:12];
+    assign ext_slave_bus[gi].r_last = stub_cnt[gi + 5];
   end endgenerate
+
+  logic dcls_error_arr [0:0];
+  logic ecc_error_arr [0:0];
 
   dcls_cva6_block #(
       .CVA6_CFG          (CVA6_CFG),
@@ -91,9 +104,14 @@ module top_dcls_fit (
       .debug_req_i     ('{default: 2'b00}),
       .rvfi_probes_o   (),
       .dcls_mode_i     (1'b1),  // lockstep
-      .dcls_error_o    (),
-      .ecc_error_o     (),
+      .dcls_error_o    (dcls_error_arr),
+      .ecc_error_o     (ecc_error_arr),
       .ext_slave_bus   (ext_slave_bus)
   );
+
+  assign dcls_error_o  = dcls_error_arr[0];
+  assign ecc_error_o   = ecc_error_arr[0];
+  assign axi_aw_valid_o = ext_slave_bus[0].aw_valid;
+  assign axi_aw_addr_o  = ext_slave_bus[0].aw_addr[7:0];
 
 endmodule

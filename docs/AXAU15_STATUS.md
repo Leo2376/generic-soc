@@ -65,14 +65,20 @@ providers; nothing is wrong there). Full log pattern in
 
 `fpga/axau15/dcls_fit/` synthesizes `dcls_cva6_block` (NUM_DCLS=1,
 lockstep) from `deps/cva6-safe` with RV64 / no FPU / SV39 / 16 KB EDAC
-caches, synth-only for `xcau15p-ffvb676-2-i` (config:
+caches (WT — the safe fork has no write-back cache subsystem),
+synth-only for `xcau15p-ffvb676-2-i` (config:
 `dcls_fit_config_pkg.sv`, filelist from `gen_dcls_fit_flist.py`).
-Result (2026-12-26): **fits** — 25,390 LUTs (32.7%), 0 BRAM tiles
-(caches map to distributed RAM), 16 DSPs. The current single-core SoC
-uses 63% LUTs / 42% BRAM, so a `core_safe` variant built on this block
-should fit with room to spare. Not yet integrated: `rtl/core.sv` (the
-proven single-core design) is untouched; `core_safe` still to be built
-as a parallel module for later ASIC comparison.
+Result (2026-12-26, with a BRAM-backed `sram` override in
+`sram_bram.sv`): **the block alone fits** — 52,988 LUTs (68.1%),
+35 BRAM tiles (24.3%), 32 DSPs. (The first attempt reported 25k LUTs /
+0 BRAM because the fork's behavioral `tc_sram` has a combinational
+array-read path that blocks BRAM inference, and the output-less top
+was pruned — both misleading.) A full `core_safe` SoC would be
+marginal on LUTs (~current 49k SoC − single core + 53k DCLS block);
+likely needs smaller caches (8 KB) or P&R optimization headroom to
+fit comfortably. Not yet integrated: `rtl/core.sv` (the proven
+single-core design) is untouched; `core_safe` still to be built as a
+parallel module for later ASIC comparison.
 
 ## Known / later work
 

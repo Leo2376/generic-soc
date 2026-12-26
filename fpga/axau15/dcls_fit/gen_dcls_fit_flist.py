@@ -73,8 +73,15 @@ extra = [
     os.path.join(SRC, "dcls_cva6_block.sv"),
     os.path.join(CVA6, "corev_apu", "tb", "ariane_axi_pkg.sv"),
     os.path.join(CVA6, "corev_apu", "tb", "axi_intf.sv"),
-    os.path.join(FIT, "top_dcls_fit.sv"),
 ]
+# BRAM-backed sram override: appended AFTER the upstream
+# common/local/util/sram.sv so its definition wins (Vivado warns
+# "overwriting previous definition"). Requires SyncSpRamBeNx64.
+extra.append(os.path.join(
+    CVA6, "vendor", "pulp-platform", "fpga-support", "rtl",
+    "SyncSpRamBeNx64.sv"))
+extra.append(os.path.join(FIT, "sram_bram.sv"))
+extra.append(os.path.join(FIT, "top_dcls_fit.sv"))
 for f in extra:
     if not os.path.exists(f):
         sys.exit(f"MISSING extra file: {f}")
