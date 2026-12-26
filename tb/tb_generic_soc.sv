@@ -25,9 +25,17 @@ module tb_generic_soc;
     wire [7:0] gpio;
     wire [5:0] sd_gpio;
 
-    // QSPI flash pins (looped to the behavioral flash model)
+    // QSPI flash pins (looped to the behavioral flash model). The SoC
+    // exposes DQ as split o/oe/i signals; bridge them with a 4-bit
+    // IOBUF-style mux onto the inout wire the flash model drives.
     logic qspi_cs, qspi_sclk;
+    logic [3:0] qspi_dq_o, qspi_dq_oe, qspi_dq_i;
     wire [3:0] qspi_dq;
+    genvar gi;
+    generate for (gi = 0; gi < 4; gi++) begin : qspi_iobuf
+        assign qspi_dq[gi]   = qspi_dq_oe[gi] ? qspi_dq_o[gi] : 1'bz;
+        assign qspi_dq_i[gi] = qspi_dq[gi];
+    end endgenerate
 
     // Ethernet RMII pins (loopback mode used for future tests; PHY idle:
     // crsdv low so the RX engine never starts)
@@ -56,7 +64,9 @@ module tb_generic_soc;
         .sd_gpio_io   (sd_gpio),
         .qspi_cs_o    (qspi_cs),
         .qspi_sclk_o  (qspi_sclk),
-        .qspi_dq_io   (qspi_dq),
+        .qspi_dq_o    (qspi_dq_o),
+        .qspi_dq_oe   (qspi_dq_oe),
+        .qspi_dq_i    (qspi_dq_i),
         .eth_ref_clk_i (eth_refclk),
         .eth_refclk_o  (),
         .eth_txd_o     (eth_txd),

@@ -17,6 +17,6 @@ ARGS=(-Wno-fatal -Wno-ENUMVALUE -Wno-BLKANDNBLK
       --timing --trace-fst --trace-structs --binary -o "$ROOT/build/vsim"
      )
 while read -r d; do ARGS+=("-I$d"); done < build/include_dirs.txt
-ARGS+=(-f build/all_files.txt tb/tb_generic_soc.sv)
+ARGS+=(-f build/all_files.txt tb/sd_spi_model.sv tb/tb_generic_soc.sv)
 
 exec "$VERILATOR" "${ARGS[@]}" "$@"
