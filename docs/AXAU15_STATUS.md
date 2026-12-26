@@ -61,6 +61,19 @@ providers; nothing is wrong there). Full log pattern in
   demonstrably reads the flash (kernel loads from it). Kept as a
   diagnostic; do not trust its ID reading.
 
+## CVA6-Safe (DCLS dual-core lockstep) fit test
+
+`fpga/axau15/dcls_fit/` synthesizes `dcls_cva6_block` (NUM_DCLS=1,
+lockstep) from `deps/cva6-safe` with RV64 / no FPU / SV39 / 16 KB EDAC
+caches, synth-only for `xcau15p-ffvb676-2-i` (config:
+`dcls_fit_config_pkg.sv`, filelist from `gen_dcls_fit_flist.py`).
+Result (2026-12-26): **fits** — 25,390 LUTs (32.7%), 0 BRAM tiles
+(caches map to distributed RAM), 16 DSPs. The current single-core SoC
+uses 63% LUTs / 42% BRAM, so a `core_safe` variant built on this block
+should fit with room to spare. Not yet integrated: `rtl/core.sv` (the
+proven single-core design) is untouched; `core_safe` still to be built
+as a parallel module for later ASIC comparison.
+
 ## Known / later work
 
 - Nexys4 build NOT re-verified after the QSPI split refactor
