@@ -1,5 +1,5 @@
 // Device tree for the generic-soc on the Alinx AXAU15
-// (XCAU15P-2FFVB676I). CVA6 RV64IMAC (soft-float), 128 MB DDR4 window,
+// (XCAU15P-2FFVB676I). CVA6 RV64IMAC (soft-float), 1 GB DDR4 window,
 // 16550-style UART, minimal PLIC. Timer via SBI (no CLINT node:
 // the vendored CLINT register layout is non-standard and unneeded on 1 hart).
 // No Ethernet (RMII MAC not ported to RGMII yet) and no microSD yet.
@@ -19,7 +19,7 @@
 
 	memory@80000000 {
 		device_type = "memory";
-		reg = <0x0 0x80000000 0x0 0x8000000>; /* 128 MB */
+		reg = <0x0 0x80000000 0x0 0x40000000>; /* 1 GB (MT40A512M16LY) */
 	};
 
 	cpus {

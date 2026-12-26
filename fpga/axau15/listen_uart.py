@@ -9,7 +9,7 @@ import sys
 import termios
 import time
 
-DEV = sys.argv[1] if len(sys.argv) > 1 else "/dev/ttyUSB1"
+DEV = sys.argv[1] if len(sys.argv) > 1 else "/dev/serial/by-id/usb-Silicon_Labs_CP2102N_USB_to_UART_Bridge_Controller_6074a2ace38bed1196b4fef5b86ce6f8-if00-port0"
 DUR = float(sys.argv[2]) if len(sys.argv) > 2 else 8.0
 
 fd = os.open(DEV, os.O_RDWR | os.O_NOCTTY)

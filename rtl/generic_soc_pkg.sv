@@ -15,7 +15,8 @@
 //   0x2000_0000  on-chip SRAM 128 KB (full AXI, uncached region)
 //   0x6003_xxxx  serial_link #1 APB regs (host die)
 //   0x6004_xxxx  serial_link #2 APB regs (remote die, CDC inside slink)
-//   0x8000_0000  DDR2 128 MB window via serial link pair (cached, full AXI)
+//   0x8000_0000  DDR window via serial link pair (cached, full AXI);
+//                128 MB on Nexys4 DDR2, 1 GB on Alinx AXAU15 DDR4 (-DDDR_1G)
 package generic_soc_pkg;
 
     `include "axi/typedef.svh"
@@ -84,7 +85,15 @@ package generic_soc_pkg;
     localparam soc_addr_t Slink1RegBase = 32'h6003_0000;
     localparam soc_addr_t Slink2RegBase = 32'h6004_0000;
     localparam soc_addr_t DdrBase       = 32'h8000_0000;
+    // DDR window size: Nexys4 DDR2 has 128 MiB; the Alinx AXAU15 DDR4
+    // (MT40A512M16LY, 512M x 16) is 1 GiB -- the MIG AXI address is
+    // already 30 bits, so -DDDR_1G only widens the in_ddr() acceptance
+    // window (fpga/axau15/build_axau15.tcl). Sim keeps 128 MiB.
+`ifdef DDR_1G
+    localparam int unsigned DdrSize     = 1024 * 1024 * 1024;
+`else
     localparam int unsigned DdrSize     = 128 * 1024 * 1024;
+`endif
 
     function automatic logic in_ddr(soc_addr_t a);
         return (a >= DdrBase) && (a <= (DdrBase + DdrSize - 1));

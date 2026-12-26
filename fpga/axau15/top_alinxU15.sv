@@ -1,7 +1,7 @@
 // FPGA top for Alinx AXAU15 (xcau15p-ffvb676-2-i) — generic SoC.
 // CVA6 (RV64GC) + 32-bit AXI system bus + serial link pair (4ch x 8 lanes,
 // 72 IF wires) + DDR4 via Xilinx AXI width converter + ddr4 v2.2 MIG.
-// Port of fpga/top_n4ddr.sv:
+// Alinx counterpart of fpga/top_n4ddr.sv (kept for the Nexys4 DDR):
 //   clk_sys 30 MHz (clk_wiz from the 200 MHz board oscillator) — same as
 //   n4ddr, so rtl/generic_soc.sv CLK_HZ and the DTB clocks are unchanged.
 //   clk_link2_i = MIG ui_clk (300 MHz): serial link #2 + DDR AXI domain.
@@ -9,7 +9,7 @@
 //   AXI 128-bit — same width as the Nexys4 DDR2 MIG, so axi_dwc is
 //   unchanged. Ethernet (RMII) is not ported to RGMII yet: eth ports are
 //   tied off and the DTB has no eth node.
-module top_axau15
+module top_alinxU15
     import generic_soc_pkg::*;
 (
     input  logic sys_clk_p,   // 200 MHz differential, BANK65 MRCC T24/U24

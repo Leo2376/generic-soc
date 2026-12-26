@@ -11,7 +11,7 @@ set script_dir [file normalize [file dirname [info script]]]
 set repo       [file normalize "$script_dir/../.."]
 
 set part      xcau15p-ffvb676-2-i
-set top       top_axau15
+set top       top_alinxU15
 set xdc       axau15.xdc
 set proj      generic_soc_axau15
 
@@ -35,6 +35,7 @@ add_files -fileset sources_1 "$script_dir/$top.sv"
 set_property verilog_define [list \
     ROM_HEX_FILE="$repo/fw/rom_axau15.hex" \
     PULP_USE_LRSC=1 \
+    DDR_1G \
 ] [current_fileset]
 # keep the dependency-ordered list; do not let Vivado re-sort/prune it
 set_property source_mgmt_mode DisplayOnly [current_project]

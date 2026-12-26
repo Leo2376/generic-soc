@@ -35,11 +35,13 @@ providers; nothing is wrong there). Full log pattern in
   `No Buffer`. DDR XDC: `adr[16:14]` → RAS_B H21 / CAS_B H22 / WE_B K26,
   `adr[13:0]` → A0–A13; PACKAGE_PIN only — IP auto-applies
   SSTL12_DCI/POD12_DCI/DIFF_POD12_DCI for BANK66.
-- **SoC port** (`top_axau15.sv`, `axau15.xdc`, `build_axau15.tcl`):
+- **SoC port** (`top_alinxU15.sv`, `axau15.xdc`, `build_axau15.tcl`):
   clk_sys 30 MHz (same as Nexys4, DTB clocks unchanged), WNS +0.203 ns,
   TNS 0. QSPI user access goes through STARTUPE3 (DO/DI/DTS/FCSBO/
   USRCCLKO) — UltraScale+ config pins take no PACKAGE_PIN. XDC:
   CONFIG_MODE SPIx4, SPI_BUSWIDTH 4, CONFIG_VOLTAGE 1.8, CFGBVS GND.
+  DDR window is the full 1 GB of the MT40A512M16LY (`-DDDR_1G` in the
+  build; Nexys4/sim stay at 128 MB via `rtl/generic_soc_pkg.sv`).
 - **Flash layout (32 MiB MT25QU256)**: bitstream @0x000000,
   kernel @0x600000, initrd @0xA00000 (unused), "N4DR" header @0xC00000.
   `fw/bootrom.S` offsets parameterized; `fw/build_bootrom.sh`
